@@ -1882,11 +1882,18 @@ if (!session || !profile) {
               </select>
             </section>
             <AdminDays
-              days={days}
-              data={data}
-              toggleAssign={toggleAssign}
-            />
-            <StudentStats days={days} data={data} />         
+  days={days}
+  data={data}
+  toggleAssign={toggleAssign}
+/>
+
+<StudentStats days={days} data={data} />
+
+<Attendance
+  days={days}
+  data={data}
+  setData={setData}
+/>
 <section className="panel">
   <div className="panel-title">
     <div>
@@ -1894,7 +1901,6 @@ if (!session || !profile) {
       <p>Danh sách tổng hợp theo tháng đang xem.</p>
     </div>
   </div>
-
   {days.some((d) =>
     SHIFTS.some((sh) => (data.busy?.[d]?.[sh] || []).length)
   ) ? (
