@@ -34,6 +34,7 @@ const initial = {
   attendance: {},
   busy: {},
   notificationEmails: [],
+  extraActivities: [],
   target: 2
 };
 
@@ -47,7 +48,11 @@ const monthDays = (month) => {
     (_, i) => key(y, m, i + 1)
   );
 };
-
+// Xác định vị trí ngày đầu tháng khi lịch bắt đầu từ Thứ 2.
+const monthStartOffset = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  return (new Date(y, m - 1, 1).getDay() + 6) % 7;
+};
 const avail = (data, day, shift) =>
   data.availability?.[day]?.[shift] || [];
 
@@ -945,15 +950,69 @@ const suggest = () => {
       });
     });
 
+        // Tổng hợp phụ cấp từ các hoạt động bổ sung.
+    const extraStats = {};
+
+    STUDENTS.forEach((name) => {
+      extraStats[name] = {
+        participated: 0,
+        present: 0,
+        absent: 0,
+        unchecked: 0
+      };
+    });
+
+    const extraActivityRows = [[
+      'Ngày',
+      'Tên hoạt động',
+      'Thành viên',
+      'Trạng thái',
+      'Phụ cấp (VNĐ)'
+    ]];
+
+    (data.extraActivities || []).forEach((activity) => {
+      (activity.participants || []).forEach((name) => {
+        const status =
+          activity.attendance?.[name] || 'Chưa điểm danh';
+
+        const allowance = status === 'Có mặt' ? 50000 : 0;
+
+        extraActivityRows.push([
+          activity.date,
+          activity.title,
+          name,
+          status,
+          allowance
+        ]);
+
+        if (extraStats[name]) {
+          extraStats[name].participated++;
+
+          if (status === 'Có mặt') {
+            extraStats[name].present++;
+          } else if (status === 'Vắng mặt') {
+            extraStats[name].absent++;
+          } else {
+            extraStats[name].unchecked++;
+          }
+        }
+      });
+    });
+
     const paymentRows = [[
       'Thành viên',
       'Số ca đăng ký',
       'Số ca được phân công',
-      'Có mặt',
-      'Vắng mặt',
-      'Chưa điểm danh',
-      'Số ca được thanh toán',
-      'Tiền phụ cấp (VNĐ)',
+      'Ca trực có mặt',
+      'Ca trực vắng',
+      'Ca trực chưa điểm danh',
+      'Phụ cấp trực (VNĐ)',
+      'Số hoạt động tham gia',
+      'Hoạt động có mặt',
+      'Hoạt động vắng',
+      'Hoạt động chưa điểm danh',
+      'Phụ cấp hoạt động (VNĐ)',
+      'Tổng phụ cấp (VNĐ)',
       'Ngân hàng',
       'Số tài khoản',
       'Tên chủ tài khoản'
@@ -961,7 +1020,11 @@ const suggest = () => {
 
     STUDENTS.forEach((name) => {
       const s = memberStats[name];
-      const paidShifts = s.present;
+      const extra = extraStats[name];
+
+      const dutyAllowance = s.present * 50000;
+      const extraAllowance = extra.present * 50000;
+      const totalAllowance = dutyAllowance + extraAllowance;
 
       paymentRows.push([
         name,
@@ -970,8 +1033,13 @@ const suggest = () => {
         s.present,
         s.absent,
         s.unchecked,
-        paidShifts,
-        paidShifts * 50000,
+        dutyAllowance,
+        extra.participated,
+        extra.present,
+        extra.absent,
+        extra.unchecked,
+        extraAllowance,
+        totalAllowance,
         bankByName[name]?.bank_name || '',
         bankByName[name]?.bank_account_number || '',
         bankByName[name]?.bank_account_holder || ''
@@ -981,9 +1049,9 @@ const suggest = () => {
     const sheets = [
       ['Phan cong', assignmentRows],
       ['Diem danh', attendanceRows],
+      ['Hoat dong bo sung', extraActivityRows],
       ['Tong hop thanh toan', paymentRows]
     ];
-
     sheets.forEach(([name, rows]) => {
       const sheet = XLSX.utils.aoa_to_sheet(rows);
       const headerRange = XLSX.utils.decode_range(sheet['!ref']);
@@ -1644,8 +1712,11 @@ if (!session || !profile) {
                   Tháng này đã công bố lịch. Bạn vẫn có thể cập nhật trạng thái báo bận.
                 </div>
               )}
-              <div className="calendar">
-                {days.map((d) => {
+<div className="calendar">
+  {Array.from({ length: monthStartOffset(month) }, (_, i) => (
+    <div key={`empty-${i}`} />
+  ))}
+  {days.map((d) => {
                   const date = new Date(d + 'T00:00:00');
                   return (
                     <div className="day" key={d}>
@@ -1735,15 +1806,38 @@ if (!session || !profile) {
     </div>
   );
 })
+               
                 ) : (
                   <div className="empty">
                     Chưa có ca trực chính thức trong tháng này.
                   </div>
                 )}
-              </section>
+                         </section>
+            )}
+            {!busyMode && (
+              <StudentAttendance
+                days={days}
+                data={data}
+                studentName={
+                  profile?.role === 'admin'
+                    ? student
+                    : (profile?.full_name || student)
+                }
+              />
+            )}
+
+            {!busyMode && (
+              <StudentExtraActivities
+                data={data}
+                studentName={
+                  profile?.role === 'admin'
+                    ? student
+                    : (profile?.full_name || student)
+                }
+              />
             )}
           </>
-        ) : (          <>
+        ) : (      <>
             <section className="admin-head">
               <div>
                 <h2>Quản lý đăng ký & phân công</h2>
@@ -1792,148 +1886,617 @@ if (!session || !profile) {
               data={data}
               toggleAssign={toggleAssign}
             />
-            <section className="panel">
-              <div className="panel-title">
-                <div>
-                  <h3><CalendarCheck /> Các ca đang có người báo bận</h3>
-                  <p>Danh sách tổng hợp theo tháng đang xem.</p>
-                </div>
-              </div>
-              {days.some((d) =>
-                SHIFTS.some((sh) => (data.busy?.[d]?.[sh] || []).length)
-              ) ? (
-                days.map((d) =>
-                  SHIFTS
-                    .filter((sh) => (data.busy?.[d]?.[sh] || []).length)
-                    .map((sh) => (
-                      <div className="assign-row" key={d + sh}>
-                        <b>{fmt(d)}</b>
-                        <span>Ca {sh}</span>
-                        <em>
-                          {(data.busy?.[d]?.[sh] || []).join(', ')}
-                        </em>
-                      </div>
-                    ))
-                )
-              ) : (
-                <p className="empty">
-                  Chưa có thành viên báo bận trong tháng này.
-                </p>
-              )}
-            </section>
-            <section className="panel">
-              <div className="panel-title">
-                <div>
-                  <h3><Send /> Gmail nhận thông báo</h3>
-                  <p>Thêm, sửa hoặc xóa địa chỉ nhận email báo bận.</p>
-                </div>
-              </div>
+            <StudentStats days={days} data={data} />         
+<section className="panel">
+  <div className="panel-title">
+    <div>
+      <h3><CalendarCheck /> Các ca đang có người báo bận</h3>
+      <p>Danh sách tổng hợp theo tháng đang xem.</p>
+    </div>
+  </div>
+
+  {days.some((d) =>
+    SHIFTS.some((sh) => (data.busy?.[d]?.[sh] || []).length)
+  ) ? (
+    <div style={{
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 12,
+  maxHeight: 320,
+  overflowY: 'auto',
+  paddingRight: 8
+}}>
+      {days
+        .filter((d) =>
+          SHIFTS.some((sh) => (data.busy?.[d]?.[sh] || []).length)
+        )
+        .map((d) => {
+          const busyShifts = SHIFTS.filter(
+            (sh) => (data.busy?.[d]?.[sh] || []).length
+          );
+
+          return (
+            <div
+              key={d}
+              style={{
+                padding: '12px 14px',
+                border: '1px solid var(--border)',
+                borderRadius: 10,
+                background: 'var(--card)'
+              }}
+            >
               <div style={{
                 display: 'flex',
-                gap: 8,
-                flexWrap: 'wrap'
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 8
               }}>
-                <input
-                  type="email"
-                  value={emailDraft}
-                  onChange={(e) => setEmailDraft(e.target.value)}
-                  placeholder="Nhập địa chỉ Gmail"
-                  style={{ flex: '1 1 240px', minWidth: 0 }}
-                />
-                <button className="primary" onClick={addNotificationEmail}>
-                  Thêm Gmail
-                </button>
+                <b>{fmt(d)}</b>
+                <span className="tag">
+                  {busyShifts.length} ca
+                </span>
               </div>
-              {(data.notificationEmails || []).length ? (
-                (data.notificationEmails || []).map((email) => (
-                  <div className="assign-row" key={email}>
-                    <b>{email}</b>
-                    <span style={{
-                      marginLeft: 'auto',
+
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 7
+              }}>
+                {busyShifts.map((sh) => (
+                  <div
+                    key={sh}
+                    style={{
                       display: 'flex',
-                      gap: 8
-                    }}>
-                      <button
-                        className="secondary"
-                        onClick={() => {
-                          const next = window.prompt(
-                            'Sửa địa chỉ Gmail:',
-                            email
-                          );
-                          if (next === null) return;
-                          const value = next.trim().toLowerCase();
-                          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-                            setNotice('Địa chỉ email không hợp lệ.');
-                            return;
-                          }
-                          setData((p) => ({
-                            ...p,
-                            notificationEmails: [
-                              ...new Set(
-                                (p.notificationEmails || []).map(
-                                  (x) => x === email ? value : x
-                                )
-                              )
-                            ]
-                          }));
-                        }}
-                      >
-                        Sửa
-                      </button>
-                      <button
-                        className="secondary"
-                        onClick={() => removeNotificationEmail(email)}
-                      >
-                        Xóa
-                      </button>
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                      fontSize: 14
+                    }}
+                  >
+                    <span className="tag">{sh}</span>
+                    <span style={{ flex: 1 }}>
+                      {(data.busy?.[d]?.[sh] || []).join(', ')}
                     </span>
                   </div>
-                ))
-              ) : (
-                <p className="empty">Chưa có Gmail nhận thông báo.</p>
-              )}
-            </section>
-            <Attendance
-              days={days}
-              data={data}
-              setData={setData}
-            />
-            <StudentStats days={days} data={data} />
-            <section className="panel publish">
-              <div>
-                <h3><ShieldCheck /> Công bố lịch trực</h3>
-                <p>
-                  {isPublished
-                    ? 'Lịch tháng này đã được công bố.'
-                    : 'Kiểm tra phân công trước khi công bố cho thành viên.'}
-                </p>
+                ))}
               </div>
-              <div>
-                {isPublished && (
-                  <button
-                    className="secondary"
-                    onClick={unpublishMonth}
-                  >
-                    Hủy công bố lịch
-                  </button>
-                )}
-                <button
-                  className="primary"
-                  onClick={publishMonth}
-                  disabled={isPublished}
-                >
-                  <Send />
-                  {isPublished ? 'Đã công bố' : 'Duyệt & công bố lịch'}
-                </button>
-              </div>
-            </section>
-          </>
+            </div>
+          );
+        })}
+    </div>
+  ) : (
+    <p className="empty">
+      Chưa có thành viên báo bận trong tháng này.
+    </p>
+  )}
+</section>
+
+<section className="panel">
+  <div className="panel-title">
+    <div>
+      <h3><Send /> Gmail nhận thông báo</h3>
+      <p>Thêm, sửa hoặc xóa địa chỉ nhận email báo bận.</p>
+    </div>
+  </div>
+
+  <div style={{
+    display: 'flex',
+    gap: 8,
+    flexWrap: 'wrap'
+  }}>
+    <input
+      type="email"
+      value={emailDraft}
+      onChange={(e) => setEmailDraft(e.target.value)}
+      placeholder="Nhập địa chỉ Gmail"
+      style={{ flex: '1 1 240px', minWidth: 0 }}
+    />
+    <button className="primary" onClick={addNotificationEmail}>
+      Thêm Gmail
+    </button>
+  </div>
+
+  {(data.notificationEmails || []).length ? (
+    (data.notificationEmails || []).map((email) => (
+      <div className="assign-row" key={email}>
+        <b>{email}</b>
+        <span style={{
+          marginLeft: 'auto',
+          display: 'flex',
+          gap: 8
+        }}>
+          <button
+            className="secondary"
+            onClick={() => {
+              const next = window.prompt(
+                'Sửa địa chỉ Gmail:',
+                email
+              );
+              if (next === null) return;
+              const value = next.trim().toLowerCase();
+              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+                setNotice('Địa chỉ email không hợp lệ.');
+                return;
+              }
+              setData((p) => ({
+                ...p,
+                notificationEmails: [
+                  ...new Set(
+                    (p.notificationEmails || []).map(
+                      (x) => x === email ? value : x
+                    )
+                  )
+                ]
+              }));
+            }}
+          >
+            Sửa
+          </button>
+          <button
+            className="secondary"
+            onClick={() => removeNotificationEmail(email)}
+          >
+            Xóa
+          </button>
+        </span>
+      </div>
+    ))
+  ) : (
+    <p className="empty">Chưa có Gmail nhận thông báo.</p>
+  )}
+</section>
+  </>
         )}
         <footer>
           ĐỘI TỰ QUẢN UEH · Đăng ký thời gian rảnh và phân công
         </footer>
       </main>
     </div>
+  );
+}
+function ExtraActivities({ data, setData }) {
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState(
+    new Date().toLocaleDateString('en-CA')
+  );
+  const [description, setDescription] = useState('');
+  const [selectedMembers, setSelectedMembers] = useState([]);
+  const [editingId, setEditingId] = useState(null);
+  const activities = data.extraActivities || [];
+
+  const toggleMember = (name) => {
+    setSelectedMembers((prev) =>
+      prev.includes(name)
+        ? prev.filter((x) => x !== name)
+        : [...prev, name]
+    );
+  };
+
+  const createActivity = (e) => {
+    e.preventDefault();
+
+    if (!title.trim()) {
+      alert('Vui lòng nhập tên hoạt động.');
+      return;
+    }
+
+    if (selectedMembers.length === 0) {
+      alert('Vui lòng chọn ít nhất một thành viên.');
+      return;
+    }
+
+    const newActivity = {
+      id: Date.now(),
+      title: title.trim(),
+      date,
+      description: description.trim(),
+      participants: selectedMembers,
+      attendance: {}
+    };
+
+    setData((prev) => ({
+      ...prev,
+      extraActivities: [
+        ...(prev.extraActivities || []),
+        newActivity
+      ]
+    }));
+
+    setTitle('');
+    setDescription('');
+    setSelectedMembers([]);
+
+    alert('Đã tạo hoạt động thành công!');
+  };
+  const saveActivity = (e) => {
+    e.preventDefault();
+
+    if (!title.trim()) {
+      alert('Vui lòng nhập tên hoạt động.');
+      return;
+    }
+
+    if (selectedMembers.length === 0) {
+      alert('Vui lòng chọn ít nhất một thành viên.');
+      return;
+    }
+
+    setData((prev) => ({
+      ...prev,
+      extraActivities: (prev.extraActivities || []).map((activity) =>
+        activity.id === editingId
+          ? {
+              ...activity,
+              title: title.trim(),
+              date,
+              description: description.trim(),
+              participants: selectedMembers,
+              attendance: Object.fromEntries(
+                selectedMembers
+                  .filter((name) =>
+                    Object.prototype.hasOwnProperty.call(
+                      activity.attendance || {},
+                      name
+                    )
+                  )
+                  .map((name) => [
+                    name,
+                    activity.attendance[name]
+                  ])
+              )
+            }
+          : activity
+      )
+    }));
+
+    setEditingId(null);
+    setTitle('');
+    setDate(new Date().toLocaleDateString('en-CA'));
+    setDescription('');
+    setSelectedMembers([]);
+
+    alert('Đã cập nhật hoạt động thành công!');
+  };
+    const editActivity = (activity) => {
+    setEditingId(activity.id);
+    setTitle(activity.title || '');
+    setDate(activity.date || '');
+    setDescription(activity.description || '');
+    setSelectedMembers(activity.participants || []);
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth'
+    });
+  };
+  const updateAttendance = (activityId, name, status) => {
+    setData((prev) => ({
+      ...prev,
+      extraActivities: (prev.extraActivities || []).map((activity) =>
+        activity.id === activityId
+          ? {
+              ...activity,
+              attendance: {
+                ...(activity.attendance || {}),
+                [name]: status
+              }
+            }
+          : activity
+      )
+    }));
+  };
+
+  const deleteActivity = (activityId) => {
+    if (!window.confirm('Bạn có chắc muốn xóa hoạt động này?')) {
+      return;
+    }
+
+    setData((prev) => ({
+      ...prev,
+      extraActivities: (prev.extraActivities || []).filter(
+        (activity) => activity.id !== activityId
+      )
+    }));
+  };
+
+  return (
+    <section className="panel">
+      <div className="panel-title">
+        <div>
+          <h3>Hoạt động bổ sung</h3>
+          <p>
+            Quản lý hoạt động ngoài lịch trực chính thức.
+            Có mặt được tính phụ cấp 50.000 đồng/lượt.
+          </p>
+        </div>
+      </div>
+
+      <form
+  onSubmit={editingId !== null ? saveActivity : createActivity}
+        style={{
+          display: 'grid',
+          gap: 12,
+          marginBottom: 20
+        }}
+      >
+        <div>
+          <label>Tên hoạt động</label>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="VD: Hỗ trợ sự kiện UEH"
+            required
+            style={{ width: '100%', boxSizing: 'border-box' }}
+          />
+        </div>
+
+        <div>
+          <label>Ngày tổ chức</label>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            required
+            style={{ width: '100%', boxSizing: 'border-box' }}
+          />
+        </div>
+
+        <div>
+          <label>Mô tả hoạt động</label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Nội dung, địa điểm, thời gian..."
+            rows={3}
+            style={{ width: '100%', boxSizing: 'border-box' }}
+          />
+        </div>
+
+        <div>
+          <b>Chọn thành viên tham gia ({selectedMembers.length})</b>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 6,
+              marginTop: 10
+            }}
+          >
+            {STUDENTS.map((name) => (
+              <label
+                key={name}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: 8,
+                  border: '1px solid #ddd',
+                  borderRadius: 8
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedMembers.includes(name)}
+                  onChange={() => toggleMember(name)}
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+  <button type="submit" className="primary">
+    {editingId !== null ? 'Lưu thay đổi' : '+ Tạo hoạt động'}
+  </button>
+
+  {editingId !== null && (
+    <button
+      type="button"
+      className="secondary"
+      onClick={() => {
+        setEditingId(null);
+        setTitle('');
+        setDate(new Date().toLocaleDateString('en-CA'));
+        setDescription('');
+        setSelectedMembers([]);
+      }}
+    >
+      Hủy chỉnh sửa
+    </button>
+  )}
+</div>
+      </form>
+
+      <hr />
+
+      <h3>Danh sách hoạt động đã tạo</h3>
+
+      {activities.length === 0 ? (
+        <p className="empty">Chưa có hoạt động bổ sung nào.</p>
+      ) : (
+        activities.map((activity) => (
+          <div
+            key={activity.id}
+            style={{
+              border: '1px solid #ddd',
+              borderRadius: 12,
+              padding: 14,
+              marginTop: 12
+            }}
+          >
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap'
+            }}>
+              <div>
+                <h3 style={{ margin: '0 0 6px' }}>
+                  {activity.title}
+                </h3>
+                <b>Ngày: {activity.date}</b>
+                {activity.description && (
+                  <p>{activity.description}</p>
+                )}
+              </div>
+
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => editActivity(activity)}
+                >
+                  Sửa hoạt động
+                </button>
+
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => deleteActivity(activity.id)}
+                >
+                  Xóa hoạt động
+                </button>
+              </div>
+            </div>
+
+            <p>
+              Thành viên: {activity.participants.length}
+              {' · '}
+              Có mặt: {
+                activity.participants.filter(
+                  (name) => activity.attendance?.[name] === 'Có mặt'
+                ).length
+              }
+              {' · '}
+              Phụ cấp hiện tại: {
+                activity.participants.filter(
+                  (name) => activity.attendance?.[name] === 'Có mặt'
+                ).length * 50000
+              } VNĐ
+            </p>
+
+            {activity.participants.map((name) => (
+              <div
+                key={name}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                  padding: '8px 0',
+                  borderBottom: '1px solid #eee'
+                }}
+              >
+                <span>{name}</span>
+
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className={
+                      activity.attendance?.[name] === 'Có mặt'
+                        ? 'primary'
+                        : 'secondary'
+                    }
+                    onClick={() =>
+                      updateAttendance(activity.id, name, 'Có mặt')
+                    }
+                  >
+                    Có mặt
+                  </button>
+
+                  <button
+                    type="button"
+                    className={
+                      activity.attendance?.[name] === 'Vắng mặt'
+                        ? 'primary'
+                        : 'secondary'
+                    }
+                    onClick={() =>
+                      updateAttendance(activity.id, name, 'Vắng mặt')
+                    }
+                  >
+                    Vắng
+                  </button>
+                </div>
+
+                <span>
+                  {activity.attendance?.[name] || 'Chưa điểm danh'}
+                </span>
+              </div>
+            ))}
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
+function StudentExtraActivities({ data, studentName }) {
+  const activities = (data.extraActivities || [])
+    .filter((activity) =>
+      (activity.participants || []).includes(studentName)
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  return (
+    <section className="panel">
+      <div className="panel-title">
+        <div>
+          <h3>Hoạt động bổ sung của tôi</h3>
+          <p>
+            Các hoạt động ngoài lịch trực chính thức mà bạn được chọn tham gia.
+          </p>
+        </div>
+        <span className="tag">HOẠT ĐỘNG BỔ SUNG</span>
+      </div>
+
+      {activities.length === 0 ? (
+        <p className="empty">
+          Hiện chưa có hoạt động bổ sung nào dành cho bạn.
+        </p>
+      ) : (
+        activities.map((activity) => {
+          const status = activity.attendance?.[studentName];
+          const allowance = status === 'Có mặt' ? 50000 : 0;
+
+          return (
+            <div
+              key={activity.id}
+              style={{
+                border: '1px solid #ddd',
+                borderRadius: 12,
+                padding: 14,
+                marginTop: 12
+              }}
+            >
+              <h3 style={{ margin: '0 0 8px' }}>
+                {activity.title}
+              </h3>
+
+              <p>
+                <b>Ngày tổ chức:</b> {activity.date}
+              </p>
+
+              {activity.description && (
+                <p>{activity.description}</p>
+              )}
+
+              <p>
+                <b>Trạng thái:</b>{' '}
+                {status || 'Chưa được điểm danh'}
+              </p>
+
+              <p>
+                <b>Phụ cấp hoạt động:</b>{' '}
+                {allowance.toLocaleString('vi-VN')} VNĐ
+              </p>
+            </div>
+          );
+        })
+      )}
+    </section>
   );
 }
 function Stat({ icon, title, value }) {
@@ -2368,6 +2931,94 @@ function Attendance({ days, data, setData }) {
           </table>
         </div>
       </div>
+    </section>
+  );
+}
+
+function StudentAttendance({ days, data, studentName }) {
+  const rows = [];
+
+  days.forEach((day) => {
+    SHIFTS.forEach((shift) => {
+      const roster = data.assignments?.[day]?.[shift] || [];
+
+      if (roster.includes(studentName)) {
+        const status =
+          data.attendance?.[day]?.[shift]?.[studentName] || 'Chưa điểm danh';
+
+        rows.push({ day, shift, status });
+      }
+    });
+  });
+
+  const assignedCount = rows.length;
+  const present = rows.filter((r) => r.status === 'Có mặt').length;
+  const absent = rows.filter((r) => r.status === 'Vắng mặt').length;
+  const unchecked = assignedCount - present - absent;
+  const checkedCount = present + absent;
+  const rate = checkedCount > 0 ? (present / checkedCount) * 100 : 0;
+
+  return (
+    <section className="panel" style={{ marginTop: 20 }}>
+      <div className="panel-title">
+        <div>
+          <h3>Điểm danh cá nhân</h3>
+          <p>Kết quả điểm danh của riêng bạn trong tháng đang xem.</p>
+        </div>
+        <span className="tag">CÁ NHÂN</span>
+      </div>
+
+      <div className="stats">
+        <Stat title="Ca được phân công" value={assignedCount} />
+        <Stat title="Có mặt" value={present} />
+        <Stat title="Vắng mặt" value={absent} />
+        <Stat title="Chưa điểm danh" value={unchecked} />
+      </div>
+
+      <div style={{ marginTop: 16 }}>
+        <b>Tỷ lệ tham gia: {rate.toFixed(1)}%</b>
+        <p className="empty">
+          Tỷ lệ được tính trên các ca đã có kết quả điểm danh.
+        </p>
+      </div>
+
+      <h4 style={{ marginTop: 20 }}>Lịch sử điểm danh</h4>
+
+      {rows.length > 0 ? (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{
+            width: '100%',
+            borderCollapse: 'collapse',
+            fontSize: 14
+          }}>
+            <thead>
+              <tr>
+                <th style={{ padding: 10, textAlign: 'left' }}>Ngày trực</th>
+                <th style={{ padding: 10, textAlign: 'left' }}>Ca trực</th>
+                <th style={{ padding: 10, textAlign: 'left' }}>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((item) => (
+                <tr
+                  key={`${item.day}-${item.shift}`}
+                  style={{ borderTop: '1px solid #e5e7eb' }}
+                >
+                  <td style={{ padding: 10 }}>{fmt(item.day)}</td>
+                  <td style={{ padding: 10 }}>{item.shift}</td>
+                  <td style={{ padding: 10, fontWeight: 600 }}>
+                    {item.status}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="empty">
+          Bạn chưa có ca trực nào được phân công trong tháng này.
+        </p>
+      )}
     </section>
   );
 }
