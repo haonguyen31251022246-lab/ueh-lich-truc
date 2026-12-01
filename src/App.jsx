@@ -1839,21 +1839,47 @@ if (!session || !profile) {
           </>
         ) : (      <>
             <section className="admin-head">
-              <div>
-                <h2>Quản lý đăng ký & phân công</h2>
-                <p>Hệ thống đề xuất; thầy cô kiểm tra và quyết định cuối cùng.</p>
-              </div>
-              <div>
-                <button className="secondary" onClick={exportExcel} disabled={exportLoading}>
-                  <Download />
-                  {exportLoading ? 'Đang xuất...' : 'Xuất Files'}
-                </button>
-                <button className="primary" onClick={suggest}>
-                  <Sparkles />
-                  Đề xuất phân công
-                </button>
-              </div>
-            </section>
+  <div>
+    <h2>Quản lý đăng ký & phân công</h2>
+    <p>Hệ thống đề xuất; thầy cô kiểm tra và quyết định cuối cùng.</p>
+  </div>
+
+  <div style={{
+    display: 'flex',
+    gap: 8,
+    flexWrap: 'wrap',
+    alignItems: 'center'
+  }}>
+    <button
+      className="secondary"
+      onClick={exportExcel}
+      disabled={exportLoading}
+    >
+      <Download />
+      {exportLoading ? 'Đang xuất...' : 'Xuất Files'}
+    </button>
+
+    <button className="primary" onClick={suggest}>
+      <Sparkles />
+      Đề xuất phân công
+    </button>
+
+    {isPublished && (
+      <button className="secondary" onClick={unpublishMonth}>
+        Hủy công bố lịch
+      </button>
+    )}
+
+    <button
+      className="primary"
+      onClick={publishMonth}
+      disabled={isPublished}
+    >
+      <Send />
+      {isPublished ? 'Đã công bố' : 'Công bố lịch trực'}
+    </button>
+  </div>
+</section>
             <section className="panel setting">
               <div>
                 <b>Số thành viên mục tiêu mỗi ca</b>
@@ -1888,7 +1914,6 @@ if (!session || !profile) {
 />
 
 <StudentStats days={days} data={data} />
-
 <Attendance
   days={days}
   data={data}
@@ -2873,7 +2898,7 @@ function Attendance({ days, data, setData }) {
         border: '1px solid #e5e7eb',
         borderRadius: 12
       }}>
-        <h3 style={{ margin: '0 0 14px' }}>Điểm danh tháng</h3>
+        <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Điểm danh tháng</h3>
         <div style={{
           width: '100%',
           maxHeight: 300,
