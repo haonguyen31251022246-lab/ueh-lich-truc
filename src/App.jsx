@@ -95,6 +95,13 @@ const [showAllFreeMembers, setShowAllFreeMembers] = useState(false);
   const [notice, setNotice] = useState('');
   const [busyMode, setBusyMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [theme, setTheme] = useState(() => {
+  return localStorage.getItem('ueh-theme') || 'day';
+});
+
+useEffect(() => {
+  localStorage.setItem('ueh-theme', theme);
+}, [theme]);
   const [emailDraft, setEmailDraft] = useState('');
   const [bankInfo, setBankInfo] = useState({ bank_name: '', bank_account_number: '', bank_account_holder: '' });
   const [bankLoading, setBankLoading] = useState(false);
@@ -1323,7 +1330,7 @@ if (!session || !profile) {
   );
 }
   return (
-    <div className="shell">
+    <div className={`shell theme-${theme}`}>
       <aside className={mobileMenuOpen ? 'mobile-menu-open' : ''}>
         <button
   type="button"
@@ -1572,9 +1579,24 @@ if (!session || !profile) {
                 : 'Tổng quan phân công'}
             </h1>
           </div>
-          <span className={isPublished ? 'pill done' : 'pill'}>
-            {isPublished ? 'Đã công bố' : 'Đang nhận đăng ký'}
-          </span>
+          <div className="header-actions">
+  <button
+    className="theme-toggle"
+    onClick={() => setTheme(current => current === 'day' ? 'night' : 'day')}
+    type="button"
+    aria-label="Chuyển đổi chế độ ngày và đêm"
+  >
+    <span className="theme-toggle-sky">
+      <span className="theme-toggle-orb"></span>
+    </span>
+
+    <span>{theme === 'day' ? 'Ban ngày' : 'Ban đêm'}</span>
+  </button>
+
+  <span className={isPublished ? 'pill done' : 'pill'}>
+    {isPublished ? 'Đã công bố' : 'Đang nhận đăng ký'}
+  </span>
+</div>
         </header>
         {notice && (
           <div className="notice">

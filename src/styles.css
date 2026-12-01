@@ -379,3 +379,295 @@ main.busy-mode .official-calendar .panel-title p { font-weight: 600; color: #c52
   /* Menu mở: vẫn giữ nội dung chính ở nguyên vị trí,
      sidebar nổi phía trên */
 }
+
+/* =========================================
+   CHẾ ĐỘ NGÀY / ĐÊM
+========================================= */
+
+/* Chuyển màu nền mượt mà */
+.shell {
+  background: #f4f7fb;
+  color: #1c2b3b;
+  transition: background 0.4s ease, color 0.4s ease;
+}
+
+.shell,
+.shell * {
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    color 0.35s ease;
+}
+
+/* Khu vực công tắc và trạng thái công bố */
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px 6px 7px;
+  border: 1px solid #dce5ed;
+  border-radius: 30px;
+  background: #ffffff;
+  color: #42566b;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.06);
+}
+
+.theme-toggle:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.12);
+}
+
+.theme-toggle-sky {
+  width: 43px;
+  height: 24px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 20px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #70c8f5, #b8e9ff);
+  flex-shrink: 0;
+}
+
+
+.theme-toggle-orb {
+  position: absolute;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffcf4a;
+  box-shadow: 0 0 8px rgba(255, 207, 74, 0.8);
+  transition:
+    transform 0.45s ease,
+    background 0.45s ease,
+    box-shadow 0.45s ease;
+}
+
+/* Tạo phần bóng để biến mặt trời thành trăng khuyết */
+.theme-toggle-orb::after {
+  content: "";
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  top: -3px;
+  right: -5px;
+  border-radius: 50%;
+  background: #344b72;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: all 0.4s ease;
+}
+
+/* Ban đêm: mặt trời chuyển thành trăng khuyết */
+.theme-night .theme-toggle-orb {
+  transform: translateX(19px);
+  background: #fff2b8;
+  box-shadow: 0 0 9px rgba(255, 242, 184, 0.65);
+}
+
+.theme-night .theme-toggle-orb::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Bầu trời đêm */
+.theme-night .theme-toggle-sky {
+  background: linear-gradient(135deg, #17223e, #344b72);
+}
+
+.theme-night .theme-toggle-sky::before {
+  opacity: 1;
+}
+.theme-toggle-sky::before,
+.theme-toggle-sky::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.theme-toggle-sky::before {
+  width: 3px;
+  height: 3px;
+  background: white;
+  top: 5px;
+  right: 9px;
+  box-shadow: -8px 8px white, 5px 10px white;
+}
+
+.theme-toggle-sky::after {
+  width: 10px;
+  height: 5px;
+  background: rgba(255,255,255,0.8);
+  left: 7px;
+  bottom: 4px;
+}
+
+/* Chế độ ban đêm */
+.shell.theme-night {
+  background: #111c2b;
+  color: #e5edf7;
+}
+
+.theme-night main {
+  color: #e5edf7;
+}
+
+.theme-night header {
+  border-color: #344357;
+}
+
+.theme-night header small {
+  color: #9aacc1;
+}
+
+.theme-night h1,
+.theme-night h2,
+.theme-night h3,
+.theme-night .dayhead b,
+.theme-night .stat b,
+.theme-night .setting b {
+  color: #edf4ff;
+}
+
+.theme-night .panel,
+.theme-night .stat,
+.theme-night .monthnav,
+.theme-night .day,
+.theme-night .shiftbox {
+  background: #1c2a3d;
+  border-color: #35465c;
+  color: #e5edf7;
+}
+
+.theme-night .monthnav button {
+  color: #c2d0e0;
+}
+
+.theme-night .monthbar p,
+.theme-night .admin-head p,
+.theme-night .panel-title p,
+.theme-night .publish p,
+.theme-night .identity label,
+.theme-night .identity p,
+.theme-night .setting small,
+.theme-night .dayhead small,
+.theme-night .stat small,
+.theme-night .footnote,
+.theme-night footer {
+  color: #9aacc1;
+}
+
+.theme-night .dayhead,
+.theme-night .shiftbox-title,
+.theme-night .footnote {
+  border-color: #35465c;
+}
+
+.theme-night .shift {
+  background: #26364b;
+  border-color: #43546a;
+  color: #c4d1df;
+}
+
+.theme-night .shift.on {
+  background: #174b3b;
+  border-color: #328b65;
+  color: #9be5bd;
+}
+
+.theme-night .shift.busy {
+  background: #4b252c !important;
+  color: #ffb4b4;
+}
+
+.theme-night .identity select,
+.theme-night .setting select,
+.theme-night .day-picker button,
+.theme-night .secondary,
+.theme-night .theme-toggle {
+  background: #26364b;
+  border-color: #43546a;
+  color: #e5edf7;
+}
+
+.theme-night .person {
+  background: #26364b;
+  color: #c4d1df;
+}
+
+.theme-night .person.selected {
+  background: #174b3b;
+  color: #9be5bd;
+}
+
+.theme-night .stat > span {
+  background: #294452;
+  color: #8edce2;
+}
+
+.theme-night .tag {
+  background: #294452;
+  color: #9be5e8;
+}
+
+.theme-night .assign-row {
+  border-color: #35465c;
+}
+
+.theme-night .assign-row span {
+  color: #aabbd0;
+}
+
+.theme-night .circle {
+  border-color: #71849b;
+}
+
+/* Chuyển công tắc sang ban đêm */
+.theme-night .theme-toggle {
+  background: #26364b;
+  border-color: #43546a;
+  color: #e5edf7;
+}
+
+.theme-night .theme-toggle-sky {
+  background: linear-gradient(135deg, #17223e, #344b72);
+}
+.theme-night .theme-toggle-sky::before {
+  opacity: 1;
+}
+.theme-night .theme-toggle-sky::after {
+  opacity: 0;
+}
+@media (max-width: 760px) {
+  .header-actions {
+    gap: 6px;
+  }
+
+  .theme-toggle {
+    padding: 5px 8px 5px 5px;
+    font-size: 9px;
+  }
+
+  .theme-toggle-sky {
+    width: 38px;
+    height: 22px;
+  }
+
+  .theme-night .theme-toggle-orb {
+    transform: translateX(14px);
+  }
+}
