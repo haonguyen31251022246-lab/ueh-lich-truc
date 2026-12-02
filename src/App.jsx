@@ -2913,69 +2913,34 @@ function Attendance({ days, data, setData }) {
           </div>
         )}
       </div>
-      <div style={{
-        marginTop: 28,
-        padding: 18,
-        background: '#ffffff',
-        border: '1px solid #e5e7eb',
-        borderRadius: 12
-      }}>
-        <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Điểm danh tháng</h3>
-        <div style={{
-          width: '100%',
-          maxHeight: 300,
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          border: '1px solid #e5e7eb',
-          borderRadius: 10
-        }}>
-          <table style={{
-            width: '100%',
-            tableLayout: 'fixed',
-            borderCollapse: 'collapse',
-            fontSize: 14
-          }}>
-            <thead style={{
-              position: 'sticky',
-              top: 0,
-              zIndex: 1,
-              background: '#f8fafc'
-            }}>
+      
+      <div className="attendance-month">
+        <h3 className="attendance-month-title">
+          Điểm danh tháng
+        </h3>
+
+        <div className="attendance-month-table-wrap">
+          <table className="attendance-month-table">
+            <thead>
               <tr>
-                <th style={{ width: '30%', padding: 10, textAlign: 'left' }}>
-                  Thành viên
-                </th>
-                <th style={{ width: '17%', padding: 10, textAlign: 'left' }}>
-                  Được phân công
-                </th>
-                <th style={{ width: '15%', padding: 10, textAlign: 'left' }}>
-                  Có mặt
-                </th>
-                <th style={{ width: '15%', padding: 10, textAlign: 'left' }}>
-                  Vắng mặt
-                </th>
-                <th style={{ width: '23%', padding: 10, textAlign: 'left' }}>
-                  Tỷ lệ tham gia
-                </th>
+                <th style={{ width: '30%' }}>Thành viên</th>
+                <th style={{ width: '17%' }}>Được phân công</th>
+                <th style={{ width: '15%' }}>Có mặt</th>
+                <th style={{ width: '15%' }}>Vắng mặt</th>
+                <th style={{ width: '23%' }}>Tỷ lệ tham gia</th>
               </tr>
             </thead>
+
             <tbody>
               {stats.map((item) => (
-                <tr
-                  key={item.name}
-                  style={{ borderTop: '1px solid #e5e7eb' }}
-                >
-                  <td style={{
-                    padding: 10,
-                    fontWeight: 600,
-                    overflowWrap: 'anywhere'
-                  }}>
+                <tr key={item.name}>
+                  <td className="attendance-member">
                     {item.name}
                   </td>
-                  <td style={{ padding: 10 }}>{item.assignedCount}</td>
-                  <td style={{ padding: 10 }}>{item.present}</td>
-                  <td style={{ padding: 10 }}>{item.absent}</td>
-                  <td style={{ padding: 10, fontWeight: 600 }}>
+                  <td>{item.assignedCount}</td>
+                  <td>{item.present}</td>
+                  <td>{item.absent}</td>
+                  <td className="attendance-rate">
                     {item.rate.toFixed(1)}%
                   </td>
                 </tr>

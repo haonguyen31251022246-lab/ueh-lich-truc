@@ -671,3 +671,89 @@ main.busy-mode .official-calendar .panel-title p { font-weight: 600; color: #c52
     transform: translateX(14px);
   }
 }
+
+/* BẢNG ĐIỂM DANH THÁNG */
+.attendance-month {
+  margin-top: 28px;
+  padding: 18px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  color: #1c2b3b !important;
+}
+
+.attendance-month-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: #1c2b3b !important;
+}
+
+.attendance-month-table-wrap {
+  width: 100%;
+  max-height: 300px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.attendance-month-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+  color: #1c2b3b !important;
+}
+
+.attendance-month-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px;
+  text-align: left;
+  background: #f1f5f9 !important;
+  color: #1c2b3b !important;
+}
+
+.attendance-month-table td {
+  padding: 10px;
+  border-top: 1px solid #e5e7eb;
+  color: #1c2b3b !important;
+  overflow-wrap: anywhere;
+}
+
+.attendance-month-table .attendance-member,
+.attendance-month-table .attendance-rate {
+  font-weight: 700;
+}
+
+/* CHẾ ĐỘ BAN ĐÊM */
+.theme-night .attendance-month {
+  background: #1c2a3d !important;
+  border-color: #35465c !important;
+  color: #e5edf7 !important;
+}
+
+.theme-night .attendance-month-title {
+  color: #f1f6ff !important;
+}
+
+.theme-night .attendance-month-table-wrap {
+  border-color: #35465c !important;
+}
+
+.theme-night .attendance-month-table {
+  background: #1c2a3d !important;
+  color: #e5edf7 !important;
+}
+
+.theme-night .attendance-month-table th {
+  background: #26374d !important;
+  color: #ffffff !important;
+}
+
+.theme-night .attendance-month-table td {
+  background: #1c2a3d !important;
+  border-top-color: #35465c !important;
+  color: #e5edf7 !important;
+}
