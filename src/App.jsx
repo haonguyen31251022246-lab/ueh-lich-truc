@@ -48,6 +48,12 @@ const monthDays = (month) => {
     (_, i) => key(y, m, i + 1)
   );
 };
+const isWeekend = (day) => {
+  const [year, month, date] = day.split('-').map(Number);
+  const weekDay = new Date(year, month - 1, date).getDay();
+
+  return weekDay === 0 || weekDay === 6;
+};
 // Xác định vị trí ngày đầu tháng khi lịch bắt đầu từ Thứ 2.
 const monthStartOffset = (month) => {
   const [y, m] = month.split('-').map(Number);
@@ -640,177 +646,231 @@ setData((prev) => ({
     }));
   };
   // Giáo viên thêm hoặc bỏ thành viên khỏi ca trực.
- const toggleAssign = (day, shift, name) => {
-  const current = assigned(data, day, shift) || [];
+ 
+// Giáo viên thêm hoặc bỏ thành viên khỏi ca trực.
+const toggleAssign = (day, shift, name) => {
+    const current = assigned(data, day, shift) || [];
   const isRemoving = current.includes(name);
-  const remaining = isRemoving
-    ? current.filter((x) => x !== name)
-    : [...current, name];
 
-  if (
-    shift === 'Tối' &&
-    isRemoving &&
-    remaining.length > 0 &&
-    !remaining.some((member) => MALE_STUDENTS.includes(member))
-  ) {
-    setNotice('Không thể bỏ bạn nam cuối cùng khỏi ca tối.');
+  // Cuối tuần chỉ được phân công ca tối.
+  // Vẫn cho phép bỏ phân công cũ nếu có.
+  if (isWeekend(day) && shift !== 'Tối' && !isRemoving) {
+    setNotice('Thứ Bảy và Chủ Nhật chỉ có ca Tối.');
+    return;
+  }
+  // Giáo viên luôn có thể bỏ người đã được phân công.
+  if (isRemoving) {
+    setData((p) => {
+      const n = structuredClone(p);
+      n.assignments[day] ??= {};
+      n.assignments[day][shift] = current.filter((x) => x !== name);
+      n.publishedMonths ??= {};
+      delete n.publishedMonths[day.slice(0, 7)];
+      return n;
+    });
+
+    setNotice('Đã bỏ thành viên khỏi ca trực. Tháng này cần công bố lại.');
     return;
   }
 
-  if (
-    shift === 'Tối' &&
-    !isRemoving &&
-    !MALE_STUDENTS.includes(name) &&
-    !current.some((member) => MALE_STUDENTS.includes(member))
-  ) {
-    setNotice('Vui lòng phân công ít nhất một bạn nam vào ca tối trước.');
+  // Chỉ được phân công người đã đăng ký rảnh đúng ca.
+  if (!avail(data, day, shift).includes(name)) {
+    setNotice('Chỉ được phân công thành viên đã đăng ký rảnh đúng ca này.');
     return;
   }
+
+  // Không phân công người đã báo bận.
+  if ((data.busy?.[day]?.[shift] || []).includes(name)) {
+    setNotice('Thành viên này đã báo bận, không thể phân công.');
+    return;
+  }
+
+  // Mỗi người tối đa một ca trong ngày.
+  const otherShift = SHIFTS.find(
+    (sh) => sh !== shift && assigned(data, day, sh).includes(name)
+  );
+
+  if (otherShift) {
+    setNotice(`Thành viên này đã được phân công ca ${otherShift} trong ngày.`);
+    return;
+  }
+
+  // Mỗi ca chỉ có tối đa 2 người.
+  if (current.length >= 2) {
+    setNotice('Ca này đã đủ 2 thành viên.');
+    return;
+  }
+
   setData((p) => {
     const n = structuredClone(p);
     n.assignments[day] ??= {};
-    n.assignments[day][shift] = remaining;
+    n.assignments[day][shift] = [...current, name];
     n.publishedMonths ??= {};
     delete n.publishedMonths[day.slice(0, 7)];
     return n;
   });
+
   setNotice('Đã cập nhật phân công. Tháng này cần công bố lại.');
 };
   // Đề xuất phân công tự động.
 const suggest = () => {
   const n = structuredClone(data);
-  const target = Math.max(1, Number(n.target) || 2);
   const MAX_TRIALS = 500;
   const FAIRNESS_LIMIT = 0.05;
+
   // Xóa phân công cũ của riêng tháng đang xem.
   days.forEach(day => {
     delete n.assignments[day];
   });
+
   // Đếm số ca rảnh thực tế của từng thành viên.
-  // Ca đã báo bận sẽ không được tính là cơ hội phân công.
   const availabilityCounts = Object.fromEntries(
     STUDENTS.map(name => [name, 0])
   );
+
   const slots = [];
+
   days.forEach(day => {
-    SHIFTS.forEach(shift => {
+  const shiftsForDay = isWeekend(day)
+    ? ['Tối']
+    : SHIFTS;
+  shiftsForDay.forEach(shift => {
       const busyMembers = new Set(
         n.busy?.[day]?.[shift] || []
       );
+
+      // Chỉ lấy người đăng ký rảnh và không báo bận.
       const candidates = [
         ...new Set(avail(n, day, shift) || [])
       ].filter(name =>
         STUDENTS.includes(name) &&
         !busyMembers.has(name)
       );
+
       candidates.forEach(name => {
         availabilityCounts[name]++;
       });
+
       const males = candidates.filter(name =>
         MALE_STUDENTS.includes(name)
       );
+
       const females = candidates.filter(name =>
         !MALE_STUDENTS.includes(name)
       );
+
       slots.push({
         day,
         shift,
         candidates,
-        difficulty: shift === 'Tối'
-          ? Math.min(males.length, females.length)
-          : candidates.length
+        difficulty: Math.min(males.length, females.length)
       });
     });
   });
+
   let best = null;
-  // Chạy nhiều phương án với thứ tự xét ca khác nhau.
+
+  // Thử nhiều phương án để tìm lịch công bằng nhất.
   for (let trial = 0; trial < MAX_TRIALS; trial++) {
     const trialAssignments = {};
+
     const assignedCounts = Object.fromEntries(
       STUDENTS.map(name => [name, 0])
     );
+
     const usedByDay = {};
+
     days.forEach(day => {
       trialAssignments[day] = {};
       usedByDay[day] = new Set();
     });
-    // Xáo trộn nhẹ thứ tự các ca có độ khó gần nhau.
+
+    // Ưu tiên xét các ca khó phân công trước.
     const orderedSlots = [...slots].sort((a, b) =>
       (a.difficulty + Math.random() * 1.5) -
       (b.difficulty + Math.random() * 1.5)
     );
-    // Chọn người có tỷ lệ phân công dự kiến thấp nhất.
+
+    // Chọn người có tỷ lệ phân công thấp nhất.
     const chooseMember = pool => {
       const available = pool.filter(name =>
         assignedCounts[name] < availabilityCounts[name]
       );
+
       available.sort((a, b) => {
         const rateA =
           (assignedCounts[a] + 1) /
           Math.max(1, availabilityCounts[a]);
+
         const rateB =
           (assignedCounts[b] + 1) /
           Math.max(1, availabilityCounts[b]);
+
         return (
           rateA - rateB ||
           assignedCounts[a] - assignedCounts[b] ||
           Math.random() - 0.5
         );
       });
+
       return available[0] || null;
     };
+
     orderedSlots.forEach(({ day, shift, candidates }) => {
       const selected = [];
       const usedToday = usedByDay[day];
-      if (shift === 'Tối') {
-        // Ca tối bắt buộc có một nam và một nữ.
-        const males = candidates.filter(name =>
-          MALE_STUDENTS.includes(name) &&
-          !usedToday.has(name)
-        );
-        const females = candidates.filter(name =>
-          !MALE_STUDENTS.includes(name) &&
-          !usedToday.has(name)
-        );
-        const male = chooseMember(males);
-        const female = chooseMember(females);
-        if (male && female) {
-          selected.push(male, female);
-          usedToday.add(male);
-          usedToday.add(female);
-          assignedCounts[male]++;
-          assignedCounts[female]++;
-        }
-      } else {
-        // Ca sáng và chiều: phân công tối đa số người mục tiêu.
-        for (let seat = 0; seat < target; seat++) {
-          const pool = candidates.filter(name =>
-            !usedToday.has(name)
-          );
-          const chosen = chooseMember(pool);
-          if (!chosen) break;
-          selected.push(chosen);
-          usedToday.add(chosen);
-          assignedCounts[chosen]++;
-        }
+
+      // Tất cả các ca đều cần 1 nam và 1 nữ.
+      const males = candidates.filter(name =>
+        MALE_STUDENTS.includes(name) &&
+        !usedToday.has(name)
+      );
+
+      const females = candidates.filter(name =>
+        !MALE_STUDENTS.includes(name) &&
+        !usedToday.has(name)
+      );
+
+      const male = chooseMember(males);
+      const female = chooseMember(females);
+
+      // Có người thuộc giới tính nào thì phân công người đó.
+      // Nếu thiếu nam hoặc nữ thì để trống vị trí còn thiếu.
+      if (male) {
+        selected.push(male);
+        usedToday.add(male);
+        assignedCounts[male]++;
       }
+
+      if (female) {
+        selected.push(female);
+        usedToday.add(female);
+        assignedCounts[female]++;
+      }
+
       trialAssignments[day][shift] = selected;
     });
-    // Tính tổng lượt phân công và tỷ lệ của từng người.
+
+    // Tính tổng lượt phân công.
     const totalAssigned = Object.values(
       assignedCounts
     ).reduce((sum, value) => sum + value, 0);
+
+    // Tính tỷ lệ phân công của từng người.
     const rates = STUDENTS
       .filter(name => availabilityCounts[name] > 0)
       .map(name =>
         assignedCounts[name] / availabilityCounts[name]
       );
+
     const spread = rates.length > 1
       ? Math.max(...rates) - Math.min(...rates)
       : 0;
+
     const averageRate = rates.length
       ? rates.reduce((sum, rate) => sum + rate, 0) / rates.length
       : 0;
+
     const variance = rates.length
       ? rates.reduce(
           (sum, rate) =>
@@ -818,7 +878,9 @@ const suggest = () => {
           0
         ) / rates.length
       : 0;
-    // Ưu tiên số lượt phân công trước, công bằng sau.
+
+    // Ưu tiên phân công được nhiều người nhất,
+    // sau đó ưu tiên tỷ lệ công bằng nhất.
     const isBetter =
       !best ||
       totalAssigned > best.totalAssigned ||
@@ -831,48 +893,61 @@ const suggest = () => {
         Math.abs(spread - best.spread) <= 1e-10 &&
         variance < best.variance
       );
+
     if (isBetter) {
       best = {
         assignments: trialAssignments,
-        assignedCounts: { ...assignedCounts },
         totalAssigned,
         spread,
         variance
       };
     }
   }
-  // Ghi nhận phương án tốt nhất tìm được.
+
+  // Lưu phương án tốt nhất.
   days.forEach(day => {
     n.assignments[day] = best.assignments[day];
   });
-  // Tính số vị trí còn thiếu.
-  let unfilled = 0;
-  slots.forEach(({ day, shift }) => {
-    const required = shift === 'Tối' ? 2 : target;
-    const actual =
-      n.assignments?.[day]?.[shift]?.length || 0;
 
-    unfilled += Math.max(0, required - actual);
+  // Kiểm tra các ca còn thiếu người.
+  let unfilled = 0;
+  const missingDetails = [];
+
+  slots.forEach(({ day, shift }) => {
+    const picked = n.assignments?.[day]?.[shift] || [];
+
+    const hasMale = picked.some(name =>
+      MALE_STUDENTS.includes(name)
+    );
+
+    const hasFemale = picked.some(name =>
+      !MALE_STUDENTS.includes(name)
+    );
+
+    if (!hasMale) {
+      unfilled++;
+      missingDetails.push(
+        `${day.split('-').reverse().join('/')} ca ${shift}: thiếu nam`
+      );
+    }
+
+    if (!hasFemale) {
+      unfilled++;
+      missingDetails.push(
+        `${day.split('-').reverse().join('/')} ca ${shift}: thiếu nữ`
+      );
+    }
   });
-  // Tìm ca tối không đủ nguồn nam hoặc nữ.
-  const missingNightDays = slots
-    .filter(slot => {
-      if (slot.shift !== 'Tối') return false;
-      const males = slot.candidates.filter(name =>
-        MALE_STUDENTS.includes(name)
-      );
-      const females = slot.candidates.filter(name =>
-        !MALE_STUDENTS.includes(name)
-      );
-      return !males.length || !females.length;
-    })
-    .map(slot => slot.day);
+
   // Hủy trạng thái công bố của tháng hiện tại.
   n.publishedMonths ??= {};
   delete n.publishedMonths[month];
+
   setData(n);
+
   const spreadPercent = best.spread * 100;
   const achieved = best.spread <= FAIRNESS_LIMIT + 1e-10;
+
   setNotice(
     `Đã đề xuất lịch sau ${MAX_TRIALS} lượt tìm kiếm. ` +
     `Tổng cộng ${best.totalAssigned} lượt phân công. ` +
@@ -880,16 +955,16 @@ const suggest = () => {
     (
       achieved
         ? ' Đạt giới hạn 5 điểm phần trăm.'
-        : ' Chưa tìm được phương án đạt 5 điểm phần trăm; hệ thống đã chọn phương án có chênh lệch thấp nhất trong các phương án có số lượt phân công cao nhất tìm được.'
+        : ' Chưa đạt giới hạn 5 điểm phần trăm; hệ thống đã chọn phương án tốt nhất tìm được.'
     ) +
     (
       unfilled > 0
-        ? ` Còn ${unfilled} vị trí chưa được phân công.`
-        : ' Tất cả vị trí đều đã được phân công.'
+        ? ` Còn ${unfilled} vị trí thiếu người.`
+        : ' Tất cả ca đều đủ 1 nam và 1 nữ.'
     ) +
     (
-      missingNightDays.length > 0
-        ? ` Các ca tối thiếu nguồn nam hoặc nữ: ${missingNightDays.map(day => day.split('-').reverse().join('/')).join(', ')}.`
+      missingDetails.length > 0
+        ? ' Chi tiết: ' + missingDetails.join('; ') + '.'
         : ''
     )
   );
@@ -1902,33 +1977,40 @@ if (!session || !profile) {
     </button>
   </div>
 </section>
-            <section className="panel setting">
-              <div>
-                <b>Số thành viên mục tiêu mỗi ca</b>
-                <small>Áp dụng cho đề xuất tự động.</small>
-              </div>
-              <select
-                value={data.target}
-                onChange={(e) => {
-                  const publishedMonths = { ...data.publishedMonths };
-                  delete publishedMonths[month];
-                  setData((p) => ({
-                    ...p,
-                    target: Number(e.target.value),
-                    publishedMonths
-                  }));
-                  setNotice(
-                    'Đã thay đổi số thành viên mục tiêu. Tháng này cần kiểm tra và công bố lại.'
-                  );
-                }}
-              >
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <option value={n} key={n}>
-                    {n} Thành viên / ca
-                  </option>
-                ))}
-              </select>
-            </section>
+            
+<section className="panel setting">
+  <div>
+    <b>Số thành viên mục tiêu mỗi ca</b>
+    <small>
+      Áp dụng cho đề xuất tự động. Mỗi ca cần 1 nam và 1 nữ.
+      Nếu thiếu người ở giới tính nào, vị trí đó sẽ để trống.
+    </small>
+  </div>
+
+  <select
+    value={data.target}
+    onChange={(e) => {
+      const publishedMonths = { ...data.publishedMonths };
+      delete publishedMonths[month];
+
+      setData((p) => ({
+        ...p,
+        target: Number(e.target.value),
+        publishedMonths
+      }));
+
+      setNotice(
+        'Đã thay đổi số thành viên mục tiêu. Tháng này cần kiểm tra và công bố lại.'
+      );
+    }}
+  >
+    {[1, 2, 3, 4, 5, 6].map((n) => (
+      <option value={n} key={n}>
+        {n} Thành viên / ca
+      </option>
+    ))}
+  </select>
+</section>
             <AdminDays
   days={days}
   data={data}
@@ -2563,18 +2645,23 @@ function Stat({ icon, title, value }) {
     </div>
   );
 }
+
 function AdminDays({ days, data, toggleAssign }) {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(
     now.getMonth() + 1
   ).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
   const [day, setDay] = useState(
     () => days.includes(today) ? today : days[0]
   );
+
   const selectedDayRef = useRef(null);
+
   useEffect(() => {
     setDay(days.includes(today) ? today : days[0]);
   }, [days, today]);
+
   useEffect(() => {
     selectedDayRef.current?.scrollIntoView({
       behavior: 'smooth',
@@ -2582,17 +2669,22 @@ function AdminDays({ days, data, toggleAssign }) {
       inline: 'center'
     });
   }, [day, days]);
+
   return (
     <section className="panel">
       <div className="panel-title">
         <div>
           <h3><Users /> Tổng hợp theo ngày và ca</h3>
-          <p>Chọn ngày, sau đó thêm/bỏ thành viên trong danh sách phân công.</p>
+          <p>
+            Thuật toán tự động ưu tiên 1 nam và 1 nữ. Giáo viên có thể tùy chỉnh giới tính khi phân công thủ công.
+          </p>
         </div>
       </div>
+
       <div className="day-picker">
         {days.map((d) => (
           <button
+            type="button"
             ref={day === d ? selectedDayRef : null}
             className={day === d ? 'chosen' : ''}
             onClick={() => setDay(d)}
@@ -2602,44 +2694,92 @@ function AdminDays({ days, data, toggleAssign }) {
           </button>
         ))}
       </div>
+
       <div className="shift-admin">
-        {SHIFTS.map((sh) => {
+        {(isWeekend(day) ? ['Tối'] : SHIFTS).map((sh) => {
           const a = avail(data, day, sh);
           const picked = assigned(data, day, sh);
+
+          const busyMembers = new Set(
+            data.busy?.[day]?.[sh] || []
+          );
+
           return (
             <div className="shiftbox" key={sh}>
               <div className="shiftbox-title">
                 <b>Ca {sh}</b>
-                <span>{picked.length}/{data.target} được phân công</span>
+                <span>
+                  {picked.length}/2 được phân công
+                </span>
               </div>
+
               <small className="subhead">
-                Thành viên ĐĂNG KÝ RẢNH
+                THÀNH VIÊN ĐĂNG KÝ RẢNH
               </small>
+
               {a.length ? (
-                a.map((name) => (
-                  <button
-                    className={
-                      picked.includes(name)
-                        ? 'person selected'
-                        : 'person'
-                    }
-                    onClick={() => toggleAssign(day, sh, name)}
-                    key={name}
-                  >
-                    {name}
-                    <b>{picked.includes(name) ? '✓' : '+'}</b>
-                  </button>
-                ))
+                a.map((name) => {
+                  const isPicked = picked.includes(name);
+
+                  const alreadyAssignedToday = SHIFTS.find(
+                    otherShift =>
+                      otherShift !== sh &&
+                      assigned(data, day, otherShift).includes(name)
+                  );
+
+                  const isBusy = busyMembers.has(name);
+
+                  // Không khóa nút ở giao diện: luôn cho giáo viên bấm để
+                  // hệ thống phản hồi rõ lý do nếu không thể phân công.
+                  const blockedReason = isPicked
+                    ? 'Nhấn để bỏ phân công thành viên này.'
+                    : isBusy
+                      ? 'Không thể phân công: thành viên đã báo bận ca này.'
+                      : alreadyAssignedToday
+                        ? `Không thể phân công: thành viên đã có ca ${alreadyAssignedToday} trong ngày.`
+                        : picked.length >= 2
+                          ? 'Không thể phân công: ca này đã đủ 2 thành viên.'
+                          : 'Nhấn để phân công thành viên này.';
+
+                  return (
+                    <button
+                      type="button"
+                      className={
+                        isPicked
+                          ? 'person selected'
+                          : 'person'
+                      }
+                      title={blockedReason}
+                      onClick={() => toggleAssign(day, sh, name)}
+                      key={name}
+                    >
+                      {name}
+                      <b>{isPicked ? '✓' : '+'}</b>
+                    </button>
+                  );
+                })
               ) : (
-                <p className="empty">Chưa có thành viên đăng ký.</p>
+                <p className="empty">
+                  Chưa có thành viên đăng ký.
+                </p>
               )}
-              <small className="subhead">ĐÃ PHÂN CÔNG</small>
+
+              <small className="subhead">
+                ĐÃ PHÂN CÔNG
+              </small>
+
               <div className="tags">
                 {picked.length ? (
-                  picked.map((n) => (
-                    <span key={n}>
-                      {n}
-                      <button onClick={() => toggleAssign(day, sh, n)}>
+                  picked.map((name) => (
+                    <span key={name}>
+                      {name}
+                      <button
+                        type="button"
+                        title="Bỏ phân công thành viên này"
+                        onClick={() =>
+                          toggleAssign(day, sh, name)
+                        }
+                      >
                         ×
                       </button>
                     </span>
@@ -2647,6 +2787,14 @@ function AdminDays({ days, data, toggleAssign }) {
                 ) : (
                   <i>Chưa phân công</i>
                 )}
+              </div>
+
+              <div style={{ marginTop: 10 }}>
+                <p style={{ color: picked.length === 2 ? '#16a34a' : '#64748b', margin: '4px 0' }}>
+                  {picked.length === 2
+                    ? 'Đã đủ 2 thành viên. Có thể gồm 2 nam, 2 nữ hoặc 1 nam và 1 nữ.'
+                    : `Còn ${2 - picked.length} vị trí có thể phân công.`}
+                </p>
               </div>
             </div>
           );
