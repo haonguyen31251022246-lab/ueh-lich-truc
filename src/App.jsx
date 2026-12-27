@@ -81,6 +81,8 @@ export default function App() {
   const [data, setData] = useState(initial);
   const [loading, setLoading] = useState(true);
   const [dataReady, setDataReady] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [role, setRole] = useState('student');
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -262,36 +264,26 @@ const handleLogin = async (e) => {
 // Khôi phục phiên đăng nhập khi mở lại ứng dụng.
 useEffect(() => {
   let cancelled = false;
-
   const restoreSession = async () => {
     setAuthLoading(true);
-
     try {
       const { data, error } = await supabase.auth.getSession();
       if (error) throw error;
-
       if (!data.session) return;
-
       const { data: userProfile, error: profileError } = await supabase
         .from('profiles')
         .select('id, username, full_name, role, is_active')
         .eq('id', data.session.user.id)
         .single();
-
       if (profileError) throw profileError;
-
       if (!userProfile.is_active) {
         await supabase.auth.signOut();
-
         if (!cancelled) {
           setNotice('Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.');
         }
-
         return;
       }
-
       if (cancelled) return;
-
       setSession(data.session);
       setProfile(userProfile);
       setStudent(userProfile.full_name);
@@ -304,15 +296,22 @@ useEffect(() => {
       if (!cancelled) setAuthLoading(false);
     }
   };
-
   restoreSession();
-
   return () => {
     cancelled = true;
   };
 }, []);
-  // Tải dữ liệu ban đầu và đăng ký nhận thay đổi từ Supabase Realtime.
-  useEffect(() => {
+  // Tải dữ liệu lịch sau khi đăng nhập.
+useEffect(() => {
+  if (!session?.user?.id) {
+    setDataReady(false);
+    setLoading(false);
+    setLoadError(false);
+    return;
+  }
+  setLoading(true);
+  setDataReady(false);
+  setLoadError(false);
     let cancelled = false;
     let channel;
     let availabilityChannel;
@@ -353,6 +352,7 @@ for (let from = 0; ; from += PAGE_SIZE) {
   availabilityRows.push(...(rows || []));
   if (!rows || rows.length < PAGE_SIZE) break;
 }
+if (cancelled) return;
 const availability = {};
 (availabilityRows || []).forEach((row) => {
   availability[row.day] ??= {};
@@ -421,13 +421,16 @@ setData((prev) => ({
             }
           });
       } catch (error) {
-        console.error('Lỗi tải dữ liệu:', error);
-        if (!cancelled) {
-          setNotice('Không thể tải dữ liệu từ máy chủ. Vui lòng tải lại trang.');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+  console.error('Lỗi tải dữ liệu:', error);
+  if (!cancelled) {
+    setDataReady(false);
+    setLoadError(true);
+  }
+} finally {
+  if (!cancelled) {
+    setLoading(false);
+  }
+}
     };
 
     fetchData();
@@ -437,7 +440,7 @@ setData((prev) => ({
   if (channel) supabase.removeChannel(channel);
   if (availabilityChannel) supabase.removeChannel(availabilityChannel);
 };
-  }, []);
+}, [session?.user?.id, reloadKey]);
 
   // Tự động lưu dữ liệu lên Supabase sau khi người dùng thay đổi.
   useEffect(() => {
@@ -1233,19 +1236,95 @@ const suggest = () => {
     setNotice('Đã hủy công bố. Giáo viên có thể điều chỉnh lịch.');
   };
 
-  if (loading) {
-    return (
+  if (
+  loading ||
+  (session && profile && !dataReady && !loadError)
+) {
+  return (
+    <div style={{
+      minHeight: '100vh',
+      display: 'flex',
+      flexDirection: 'column',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 16,
+      background: theme === 'night' ? '#101820' : '#f3f5f9',
+      color: theme === 'night' ? '#ffffff' : '#17324d',
+      fontFamily: 'Arial, sans-serif'
+    }}>
+      <style>{`
+        @keyframes scheduleSpin {
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+
+      <img
+        src={uehLogo}
+        alt="UEH"
+        style={{
+          width: 75,
+          height: 75,
+          objectFit: 'contain'
+        }}
+      />
+
       <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        fontFamily: 'Arial'
-      }}>
-        Đang tải dữ liệu từ máy chủ...
-      </div>
-    );
-  }
+        width: 38,
+        height: 38,
+        border: '4px solid rgba(8, 125, 137, 0.2)',
+        borderTopColor: '#08a6b5',
+        borderRadius: '50%',
+        animation: 'scheduleSpin 0.8s linear infinite'
+      }} />
+
+      <h3 style={{ margin: 0 }}>
+        Đang tải dữ liệu lịch trực...
+      </h3>
+
+      <p style={{ margin: 0, opacity: 0.7 }}>
+        Vui lòng chờ trong giây lát.
+      </p>
+    </div>
+  );
+}
+
+if (session && profile && loadError) {
+  return (
+    <div style={{
+      minHeight: '100vh',
+      display: 'flex',
+      flexDirection: 'column',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 16,
+      padding: 24,
+      textAlign: 'center',
+      fontFamily: 'Arial, sans-serif'
+    }}>
+      <h3>Không tải được dữ liệu lịch trực</h3>
+
+      <p>
+        Vui lòng kiểm tra kết nối mạng và thử lại.
+      </p>
+
+      <button
+        type="button"
+        onClick={() => setReloadKey(key => key + 1)}
+        style={{
+          padding: '12px 24px',
+          border: 'none',
+          borderRadius: 10,
+          background: '#087d89',
+          color: '#ffffff',
+          fontWeight: 700,
+          cursor: 'pointer'
+        }}
+      >
+        Thử tải lại
+      </button>
+    </div>
+  );
+}
 
 if (!session || !profile) {
   return (
@@ -2684,18 +2763,58 @@ function AdminDays({ days, data, toggleAssign }) {
       </div>
 
       <div className="day-picker">
-        {days.map((d) => (
-          <button
-            ref={day === d ? selectedDayRef : null}
-            className={day === d ? 'chosen' : ''}
-            onClick={() => setDay(d)}
-            key={d}
-          >
-            {Number(d.slice(-2))}
-          </button>
-        ))}
-      </div>
+  {days.map((d) => {
+    const isSelected = day === d;
+    const isToday = d === today;
 
+    return (
+      <button
+        type="button"
+        ref={isSelected ? selectedDayRef : null}
+        key={d}
+        className={isSelected ? 'chosen' : ''}
+        onClick={() => setDay(d)}
+        aria-pressed={isSelected}
+        title={isToday ? 'Hôm nay' : d}
+        style={{
+          position: 'relative',
+          minWidth: 44,
+          height: 46,
+          borderRadius: 12,
+          fontSize: isSelected ? 20 : 16,
+          fontWeight: isSelected ? 800 : 600,
+          background: isSelected ? '#087f8c' : undefined,
+          color: isSelected ? '#ffffff' : undefined,
+          border: isSelected
+            ? '2px solid #5eead4'
+            : '2px solid transparent',
+          boxShadow: isSelected
+            ? '0 0 0 2px rgba(45, 212, 191, 0.25), 0 0 14px rgba(45, 212, 191, 0.45)'
+            : 'none',
+          cursor: 'pointer',
+          transition: 'all 0.2s ease'
+        }}
+      >
+        {Number(d.slice(-2))}
+
+        {isToday && (
+          <span
+            style={{
+              position: 'absolute',
+              bottom: 3,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: 6,
+              height: 6,
+              borderRadius: '50%',
+              background: '#fbbf24'
+            }}
+          />
+        )}
+      </button>
+    );
+  })}
+</div>
       <div className="shift-admin">
         {(isWeekend(day) ? ['Tối'] : SHIFTS).map((sh) => {
           const a = avail(data, day, sh);
