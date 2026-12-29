@@ -31,13 +31,13 @@ const initial = {
   availability: {},
   assignments: {},
   publishedMonths: {},
+  closedDays: [],
   attendance: {},
   busy: {},
   notificationEmails: [],
   extraActivities: [],
   target: 2
 };
-
 const key = (y, m, d) =>
   `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
@@ -548,10 +548,68 @@ setData((prev) => ({
       setBankSaving(false);
     }
   };
+// Giáo viên đóng hoặc mở lại một ngày trực.
+const toggleClosedDay = async (day) => {
+  const isClosed = (latestDataRef.current.closedDays || []).includes(day);
 
-  
+  if (!isClosed) {
+    // Xóa đăng ký rảnh của ngày nghỉ khỏi Supabase.
+    const { error } = await supabase
+      .from('availability_entries')
+      .delete()
+      .eq('day', day);
+
+    if (error) {
+      console.error('Không thể xóa đăng ký ngày nghỉ:', error);
+      setNotice('Không thể cập nhật ngày nghỉ. Vui lòng thử lại.');
+      return;
+    }
+
+    setData((p) => {
+      const n = structuredClone(p);
+
+      n.closedDays = [
+        ...(n.closedDays || []).filter(d => d !== day),
+        day
+      ];
+
+      // Xóa dữ liệu đăng ký và phân công trong ngày nghỉ.
+      if (n.availability) delete n.availability[day];
+      if (n.assignments) delete n.assignments[day];
+      if (n.busy) delete n.busy[day];
+
+      n.publishedMonths ??= {};
+      delete n.publishedMonths[day.slice(0, 7)];
+
+      return n;
+    });
+
+    setNotice(
+      `Đã đánh dấu ${fmt(day)} là ngày nghỉ. Tháng này cần công bố lại.`
+    );
+  } else {
+    setData((p) => {
+      const n = structuredClone(p);
+
+      n.closedDays = (n.closedDays || []).filter(d => d !== day);
+
+      n.publishedMonths ??= {};
+      delete n.publishedMonths[day.slice(0, 7)];
+
+      return n;
+    });
+
+    setNotice(
+      `Đã mở lại ngày ${fmt(day)}. Sinh viên có thể đăng ký ca.`
+    );
+  }
+};
   // Thành viên đăng ký thời gian rảnh.
   const toggleAvail = async (day, shift) => {
+      if ((data.closedDays || []).includes(day)) {
+    setNotice('Ngày này đã được giáo viên đánh dấu nghỉ.');
+    return;
+  }
     if (data.publishedMonths?.[day.slice(0, 7)]) {
       setNotice('Tháng này đã công bố lịch và khóa đăng ký.');
       return;
@@ -590,6 +648,10 @@ setData((prev) => ({
   };
   // Thành viên bật/tắt báo bận.
   const toggleBusy = async (day, shift) => {
+      if ((data.closedDays || []).includes(day)) {
+    setNotice('Ngày này là ngày nghỉ, không thể báo bận.');
+    return;
+  }
     const current = data.busy?.[day]?.[shift] || [];
     const isBusy = current.includes(student);
     const action = isBusy ? 'cancel' : 'busy';
@@ -735,7 +797,9 @@ const suggest = () => {
 
   const slots = [];
 
-  days.forEach(day => {
+  days
+  .filter(day => !(data.closedDays || []).includes(day))
+  .forEach(day => {
   const shiftsForDay = isWeekend(day)
     ? ['Tối']
     : SHIFTS;
@@ -1890,60 +1954,84 @@ if (!session || !profile) {
                   Tháng này đã công bố lịch. Bạn vẫn có thể cập nhật trạng thái báo bận.
                 </div>
               )}
+
 <div className="calendar">
   {Array.from({ length: monthStartOffset(month) }, (_, i) => (
     <div key={`empty-${i}`} />
   ))}
+
   {days.map((d) => {
-                  const date = new Date(d + 'T00:00:00');
-                  return (
-                    <div className="day" key={d}>
-                      <div className="dayhead">
-                        <b>{Number(d.slice(-2))}</b>
-                        <small>
-                          {date.toLocaleDateString('vi-VN', {
-                            weekday: 'short'
-                          })}
-                        </small>
-                      </div>
-                      {SHIFTS
-                     .filter((sh) => {
-                      const isWeekend =
-                      date.getDay() === 0 || date.getDay() === 6;
-                      return !isWeekend || sh === 'Tối';
-                      })
-                       .map((sh) => {
-                        const on = avail(data, d, sh).includes(student);
-                        const as = assigned(data, d, sh).includes(student);
-                        const busy = (data.busy?.[d]?.[sh] || []).includes(student);
-                        return (
-                          <button
-                            type="button"
-                            key={sh}
-                            disabled={isPublished && !busyMode}
-                            onClick={() =>
-                              busyMode
-                                ? toggleBusy(d, sh)
-                                : toggleAvail(d, sh)
-                            }
-                            className={`shift ${busy ? 'busy' : ''} ${on ? 'on' : ''} ${as ? 'as' : ''}`}
-                          >
-                            {sh}{busy ? ' · Bận' : ''}
-                            {busy
-                              ? <span>!</span>
-                              : on
-                                ? <CheckCircle2 />
-                                : <span className="circle" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-              {!busyMode && (
-                <div className="footnote">
+    const date = new Date(d + 'T00:00:00');
+
+    return (
+      <div className="day" key={d}>
+        <div className="dayhead">
+          <b>{Number(d.slice(-2))}</b>
+          <small>
+            {date.toLocaleDateString('vi-VN', {
+              weekday: 'short'
+            })}
+          </small>
+        </div>
+
+        {(data.closedDays || []).includes(d) ? (
+          <div
+            style={{
+              padding: '12px 8px',
+              margin: '6px 0',
+              borderRadius: 10,
+              background: 'rgba(220, 38, 38, 0.12)',
+              color: '#dc2626',
+              fontWeight: 800,
+              textAlign: 'center',
+              border: '1px solid rgba(220, 38, 38, 0.3)'
+            }}
+          >
+            NGÀY NGHỈ
+          </div>
+        ) : (
+          <>
+            {SHIFTS
+              .filter((sh) => {
+                const isWeekend =
+                  date.getDay() === 0 || date.getDay() === 6;
+                return !isWeekend || sh === 'Tối';
+              })
+              .map((sh) => {
+                const on = avail(data, d, sh).includes(student);
+                const as = assigned(data, d, sh).includes(student);
+                const busy = (data.busy?.[d]?.[sh] || []).includes(student);
+
+                return (
+                  <button
+                    type="button"
+                    key={sh}
+                    disabled={isPublished && !busyMode}
+                    onClick={() =>
+                      busyMode
+                        ? toggleBusy(d, sh)
+                        : toggleAvail(d, sh)
+                    }
+                    className={`shift ${busy ? 'busy' : ''} ${on ? 'on' : ''} ${as ? 'as' : ''}`}
+                  >
+                    {sh}{busy ? ' · Bận' : ''}
+                    {busy
+                      ? <span>!</span>
+                      : on
+                        ? <CheckCircle2 />
+                        : <span className="circle" />}
+                  </button>
+                );
+              })}
+          </>
+        )}
+      </div>
+    );
+  })}
+</div>
                   Đã chọn{' '}
+                  {!busyMode && (
+  <div className="footnote">
                   <b>
                     {days.reduce(
                       (n, d) => n + SHIFTS.filter(
@@ -2096,6 +2184,7 @@ if (!session || !profile) {
   days={days}
   data={data}
   toggleAssign={toggleAssign}
+  toggleClosedDay={toggleClosedDay}
 />
 
 <StudentStats days={days} data={data} />
@@ -2727,7 +2816,7 @@ function Stat({ icon, title, value }) {
   );
 }
 
-function AdminDays({ days, data, toggleAssign }) {
+function AdminDays({ days, data, toggleAssign, toggleClosedDay }) {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(
     now.getMonth() + 1
@@ -2736,7 +2825,8 @@ function AdminDays({ days, data, toggleAssign }) {
   const [day, setDay] = useState(
     () => days.includes(today) ? today : days[0]
   );
-
+const [holidaySelectionMode, setHolidaySelectionMode] = useState(false);
+const [selectedClosedDays, setSelectedClosedDays] = useState([]);
   const selectedDayRef = useRef(null);
 
   useEffect(() => {
@@ -2762,58 +2852,247 @@ function AdminDays({ days, data, toggleAssign }) {
         </div>
       </div>
 
-      <div className="day-picker">
-  {days.map((d) => {
-    const isSelected = day === d;
-    const isToday = d === today;
+      
+<div style={{
+  margin: '16px 0',
+  padding: 16,
+  borderRadius: 16,
+  background: 'rgba(8, 127, 140, 0.08)',
+  border: '1px solid rgba(8, 127, 140, 0.25)'
+}}>
+  <div style={{
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+    marginBottom: 12
+  }}>
+    <div>
+      <b style={{ fontSize: 16 }}>Quản lý ngày nghỉ</b>
+      <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
+        Chọn một hoặc nhiều ngày cần nghỉ trực
+      </div>
+    </div>
 
-    return (
+    <button
+      type="button"
+      onClick={() => {
+        setHolidaySelectionMode(v => !v);
+        setSelectedClosedDays([]);
+      }}
+      style={{
+        padding: '10px 15px',
+        borderRadius: 12,
+        border: 'none',
+        background: holidaySelectionMode ? '#64748b' : '#dc2626',
+        color: '#fff',
+        fontWeight: 800,
+        cursor: 'pointer',
+        boxShadow: '0 4px 12px rgba(220,38,38,0.2)'
+      }}
+    >
+      {holidaySelectionMode ? 'Hủy chế độ chọn' : '☀ Chọn nhiều ngày nghỉ'}
+    </button>
+  </div>
+
+  {holidaySelectionMode && (
+    <div style={{
+      padding: 10,
+      marginBottom: 12,
+      borderRadius: 10,
+      background: 'rgba(220,38,38,0.08)',
+      color: '#dc2626',
+      fontWeight: 600,
+      fontSize: 13
+    }}>
+      Nhấn vào các ngày muốn đánh dấu nghỉ.
+      Đã chọn {selectedClosedDays.length} ngày.
+    </div>
+  )}
+
+  <div className="day-picker">
+    {days.map((d) => {
+      const isSelected = day === d;
+      const isToday = d === today;
+      const isClosed = (data.closedDays || []).includes(d);
+      const isMarked = selectedClosedDays.includes(d);
+
+      return (
+        <button
+          type="button"
+          ref={isSelected && !holidaySelectionMode ? selectedDayRef : null}
+          key={d}
+          onClick={() => {
+            if (holidaySelectionMode) {
+              if (isClosed) return;
+
+              setSelectedClosedDays(prev =>
+                prev.includes(d)
+                  ? prev.filter(x => x !== d)
+                  : [...prev, d]
+              );
+            } else {
+              setDay(d);
+            }
+          }}
+          style={{
+            position: 'relative',
+            minWidth: 44,
+            height: 46,
+            borderRadius: 12,
+            fontSize: isSelected ? 19 : 16,
+            fontWeight: 800,
+            background: isMarked
+              ? '#dc2626'
+              : isClosed
+                ? '#fee2e2'
+                : isSelected
+                  ? '#087f8c'
+                  : undefined,
+            color: isMarked
+              ? '#fff'
+              : isClosed
+                ? '#dc2626'
+                : isSelected
+                  ? '#fff'
+                  : undefined,
+            border: isMarked
+              ? '2px solid #991b1b'
+              : isClosed
+                ? '2px solid #fca5a5'
+                : isSelected
+                  ? '2px solid #5eead4'
+                  : '2px solid transparent',
+            cursor: isClosed ? 'not-allowed' : 'pointer',
+            opacity: isClosed ? 0.75 : 1,
+            boxShadow: isMarked
+              ? '0 0 12px rgba(220,38,38,0.4)'
+              : isSelected
+                ? '0 0 10px rgba(45,212,191,0.35)'
+                : 'none'
+          }}
+          title={
+            isClosed ? 'Ngày đã nghỉ' :
+            isMarked ? 'Đang chọn nghỉ' :
+            isToday ? 'Hôm nay' : d
+          }
+        >
+          {Number(d.slice(-2))}
+          {isSelected && (
+  <span
+    style={{
+      position: 'absolute',
+      bottom: 3,
+      left: '50%',
+      transform: 'translateX(-50%)',
+      width: 6,
+      height: 6,
+      borderRadius: '50%',
+      background: '#fbbf24',
+      boxShadow: '0 0 6px rgba(251, 191, 36, 0.8)'
+    }}
+  />
+)}
+          {(isClosed || isMarked) && (
+            <span style={{
+              position: 'absolute',
+              top: -5,
+              right: -4,
+              fontSize: 11
+            }}>
+              ✓
+            </span>
+          )}
+        </button>
+      );
+    })}
+  </div>
+
+  {holidaySelectionMode && (
+    <div style={{
+      display: 'flex',
+      gap: 8,
+      flexWrap: 'wrap',
+      marginTop: 14
+    }}>
       <button
         type="button"
-        ref={isSelected ? selectedDayRef : null}
-        key={d}
-        className={isSelected ? 'chosen' : ''}
-        onClick={() => setDay(d)}
-        aria-pressed={isSelected}
-        title={isToday ? 'Hôm nay' : d}
+        disabled={selectedClosedDays.length === 0}
+        onClick={async () => {
+          const dates = [...selectedClosedDays];
+          setHolidaySelectionMode(false);
+          setSelectedClosedDays([]);
+
+          for (const d of dates) {
+            await toggleClosedDay(d);
+          }
+        }}
         style={{
-          position: 'relative',
-          minWidth: 44,
-          height: 46,
-          borderRadius: 12,
-          fontSize: isSelected ? 20 : 16,
-          fontWeight: isSelected ? 800 : 600,
-          background: isSelected ? '#087f8c' : undefined,
-          color: isSelected ? '#ffffff' : undefined,
-          border: isSelected
-            ? '2px solid #5eead4'
-            : '2px solid transparent',
-          boxShadow: isSelected
-            ? '0 0 0 2px rgba(45, 212, 191, 0.25), 0 0 14px rgba(45, 212, 191, 0.45)'
-            : 'none',
+          padding: '11px 16px',
+          borderRadius: 11,
+          border: 'none',
+          background: '#dc2626',
+          color: '#fff',
+          fontWeight: 800,
           cursor: 'pointer',
-          transition: 'all 0.2s ease'
+          opacity: selectedClosedDays.length ? 1 : 0.5
         }}
       >
-        {Number(d.slice(-2))}
-
-        {isToday && (
-          <span
-            style={{
-              position: 'absolute',
-              bottom: 3,
-              left: '50%',
-              transform: 'translateX(-50%)',
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: '#fbbf24'
-            }}
-          />
-        )}
+        Xác nhận ngày nghỉ ({selectedClosedDays.length})
       </button>
-    );
-  })}
+
+      <button
+        type="button"
+        onClick={() => setSelectedClosedDays([])}
+        style={{
+          padding: '11px 16px',
+          borderRadius: 11,
+          cursor: 'pointer'
+        }}
+      >
+        Bỏ chọn tất cả
+      </button>
+    </div>
+  )}
+
+  {!holidaySelectionMode && (
+    <div style={{ marginTop: 12 }}>
+      {(data.closedDays || []).includes(day) ? (
+        <button
+          type="button"
+          onClick={() => toggleClosedDay(day)}
+          style={{
+            padding: '10px 16px',
+            borderRadius: 10,
+            border: '1px solid #16a34a',
+            background: '#dcfce7',
+            color: '#166534',
+            fontWeight: 800,
+            cursor: 'pointer'
+          }}
+        >
+          ↩ Mở lại ngày {Number(day.slice(-2))}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => toggleClosedDay(day)}
+          style={{
+            padding: '10px 16px',
+            borderRadius: 10,
+            border: 'none',
+            background: '#dc2626',
+            color: '#fff',
+            fontWeight: 800,
+            cursor: 'pointer'
+          }}
+        >
+          ✕ Đánh dấu ngày {Number(day.slice(-2))} là ngày nghỉ
+        </button>
+      )}
+    </div>
+  )}
 </div>
       <div className="shift-admin">
         {(isWeekend(day) ? ['Tối'] : SHIFTS).map((sh) => {
@@ -2896,14 +3175,6 @@ function AdminDays({ days, data, toggleAssign }) {
                 ) : (
                   <i>Chưa phân công</i>
                 )}
-              </div>
-
-              <div style={{ marginTop: 10 }}>
-                <p style={{ color: picked.length === 2 ? '#16a34a' : '#64748b', margin: '4px 0' }}>
-                  {picked.length === 2
-                    ? 'Đã đủ 2 thành viên. Có thể gồm 2 nam, 2 nữ hoặc 1 nam và 1 nữ.'
-                    : `Còn ${2 - picked.length} vị trí có thể phân công.`}
-                </p>
               </div>
             </div>
           );
