@@ -1916,13 +1916,6 @@ if (!session || !profile) {
       {busyMode ? 'Thoát báo bận' : 'Báo Bận'}
     </button>
   </div>
-
-  {!busyMode && (
-    <p>
-      <i className="green-dot" /> Đã chọn rảnh
-      <i className="purple-dot" /> Được phân công
-    </p>
-  )}
 </section>
             <section className="panel bank-account-panel">
               <div className="panel-title">
