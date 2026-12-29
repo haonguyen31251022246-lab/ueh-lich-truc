@@ -1868,40 +1868,57 @@ if (!session || !profile) {
         {role === 'student' ? (
           <>
             <section className="panel identity">
-              <div className="identity-select">
-                <label>Họ và Tên</label>
-                <select
-  value={student}
-  disabled={profile?.role !== 'admin'}
-  onChange={(e) => setStudent(e.target.value)}
->
-  {profile?.role === 'admin' ? (
-    STUDENTS.map((name) => (
-      <option key={name} value={name}>
-        {name}
-      </option>
-    ))
-  ) : (
-    <option value={profile?.full_name || student}>
-      {profile?.full_name || student}
-    </option>
+  <div style={{
+    display: 'flex',
+    alignItems: 'end',
+    gap: 12,
+    flexWrap: 'wrap'
+  }}>
+    <div className="identity-select">
+      <label>Họ và Tên</label>
+      <select
+        value={student}
+        disabled={profile?.role !== 'admin'}
+        onChange={(e) => setStudent(e.target.value)}
+      >
+        {profile?.role === 'admin' ? (
+          STUDENTS.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))
+        ) : (
+          <option value={profile?.full_name || student}>
+            {profile?.full_name || student}
+          </option>
+        )}
+      </select>
+    </div>
+
+    <button
+      type="button"
+      className={`busy-toggle ${busyMode ? 'active' : ''}`}
+      onClick={() => setBusyMode((v) => !v)}
+      style={{
+        width: 'auto',
+        minWidth: 0,
+        padding: '9px 16px',
+        fontSize: 13,
+        margin: 0,
+        whiteSpace: 'nowrap'
+      }}
+    >
+      {busyMode ? 'Thoát báo bận' : 'Báo Bận'}
+    </button>
+  </div>
+
+  {!busyMode && (
+    <p>
+      <i className="green-dot" /> Đã chọn rảnh
+      <i className="purple-dot" /> Được phân công
+    </p>
   )}
-</select>
-              </div>
-              <button
-                type="button"
-                className={`busy-toggle ${busyMode ? 'active' : ''}`}
-                onClick={() => setBusyMode((v) => !v)}
-              >
-                {busyMode ? 'Thoát báo bận' : 'Báo bận'}
-              </button>
-              {!busyMode && (
-                <p>
-                  <i className="green-dot" /> Đã chọn rảnh
-                  <i className="purple-dot" /> Được phân công
-                </p>
-              )}
-            </section>
+</section>
             <section className="panel bank-account-panel">
               <div className="panel-title">
                 <div>
@@ -2029,7 +2046,6 @@ if (!session || !profile) {
     );
   })}
 </div>
-                  Đã chọn{' '}
                   {!busyMode && (
   <div className="footnote">
                   <b>
@@ -2977,7 +2993,7 @@ const [selectedClosedDays, setSelectedClosedDays] = useState([]);
             isMarked ? 'Đang chọn nghỉ' :
             isToday ? 'Hôm nay' : d
           }
-        >
+        ><div className=""></div>
           {Number(d.slice(-2))}
           {isSelected && (
   <span
@@ -3514,22 +3530,127 @@ function StudentAttendance({ days, data, studentName }) {
         <span className="tag">CÁ NHÂN</span>
       </div>
 
-      <div className="stats">
-        <Stat title="Ca được phân công" value={assignedCount} />
-        <Stat title="Có mặt" value={present} />
-        <Stat title="Vắng mặt" value={absent} />
-        <Stat title="Chưa điểm danh" value={unchecked} />
+      <div style={{
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gap: 12,
+  marginTop: 18
+}}>
+  {[
+    {
+      title: 'Ca được phân công',
+      value: assignedCount,
+      icon: '📋',
+      bg: '#eff6ff',
+      color: '#2563eb',
+      border: '#bfdbfe'
+    },
+    {
+      title: 'Có mặt',
+      value: present,
+      icon: '✓',
+      bg: '#ecfdf5',
+      color: '#059669',
+      border: '#a7f3d0'
+    },
+    {
+      title: 'Vắng mặt',
+      value: absent,
+      icon: '✕',
+      bg: '#fef2f2',
+      color: '#dc2626',
+      border: '#fecaca'
+    },
+    {
+      title: 'Chưa điểm danh',
+      value: unchecked,
+      icon: '⏳',
+      bg: '#fff7ed',
+      color: '#ea580c',
+      border: '#fed7aa'
+    }
+  ].map((item) => (
+    <div
+      key={item.title}
+      style={{
+        background: item.bg,
+        border: `1px solid ${item.border}`,
+        borderRadius: 14,
+        padding: '16px 14px',
+        boxShadow: '0 3px 10px rgba(0,0,0,0.04)'
+      }}
+    >
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between'
+      }}>
+        <span style={{
+          fontSize: 13,
+          fontWeight: 700,
+          color: item.color
+        }}>
+          {item.title}
+        </span>
+        <span style={{ fontSize: 20, color: item.color }}>
+          {item.icon}
+        </span>
       </div>
-
-      <div style={{ marginTop: 16 }}>
-        <b>Tỷ lệ tham gia: {rate.toFixed(1)}%</b>
-        <p className="empty">
-          Tỷ lệ được tính trên các ca đã có kết quả điểm danh.
-        </p>
+      <div style={{
+        fontSize: 30,
+        fontWeight: 900,
+        color: item.color,
+        marginTop: 8
+      }}>
+        {item.value}
       </div>
+    </div>
+  ))}
+</div>
+      <div style={{
+  marginTop: 20,
+  padding: 16,
+  borderRadius: 14,
+  background: '#f8fafc',
+  border: '1px solid #e2e8f0'
+}}>
+  <div style={{
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10
+  }}>
+    <b style={{ color: '#334155', fontSize: 15 }}>
+      📊 Tỷ lệ tham gia
+    </b>
+    <strong style={{
+      fontSize: 22,
+      color: '#059669'
+    }}>
+      {rate.toFixed(1)}%
+    </strong>
+  </div>
 
+  <div style={{
+    height: 12,
+    background: '#e2e8f0',
+    borderRadius: 20,
+    overflow: 'hidden'
+  }}>
+    <div style={{
+      width: `${rate}%`,
+      height: '100%',
+      background: 'linear-gradient(90deg, #34d399, #059669)',
+      borderRadius: 20,
+      transition: 'width 0.4s ease'
+    }} />
+  </div>
+
+  <p className="empty" style={{ marginTop: 9 }}>
+    Tỷ lệ được tính trên các ca đã có kết quả điểm danh.
+  </p>
+</div>
       <h4 style={{ marginTop: 20 }}>Lịch sử điểm danh</h4>
-
       {rows.length > 0 ? (
         <div style={{ overflowX: 'auto' }}>
           <table style={{
@@ -3552,9 +3673,30 @@ function StudentAttendance({ days, data, studentName }) {
                 >
                   <td style={{ padding: 10 }}>{fmt(item.day)}</td>
                   <td style={{ padding: 10 }}>{item.shift}</td>
-                  <td style={{ padding: 10, fontWeight: 600 }}>
-                    {item.status}
-                  </td>
+                  <td style={{ padding: 10 }}>
+  <span style={{
+    display: 'inline-block',
+    padding: '6px 12px',
+    borderRadius: 20,
+    fontSize: 12,
+    fontWeight: 800,
+    background:
+      item.status === 'Có mặt'
+        ? '#d1fae5'
+        : item.status === 'Vắng mặt'
+          ? '#fee2e2'
+          : '#ffedd5',
+    color:
+      item.status === 'Có mặt'
+        ? '#047857'
+        : item.status === 'Vắng mặt'
+          ? '#b91c1c'
+          : '#c2410c'
+  }}>
+    {item.status === 'Có mặt' ? '✓ ' : item.status === 'Vắng mặt' ? '✕ ' : '⏳ '}
+    {item.status}
+  </span>
+</td>
                 </tr>
               ))}
             </tbody>

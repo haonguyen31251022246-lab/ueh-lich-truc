@@ -757,3 +757,61 @@ main.busy-mode .official-calendar .panel-title p { font-weight: 600; color: #c52
   border-top-color: #35465c !important;
   color: #e5edf7 !important;
 }
+/* Tăng độ rõ chữ trong bảng phân công ca */
+.shiftbox-title b {
+  font-size: 15px !important;
+  font-weight: 800;
+  color: #17324d;
+}
+
+.shiftbox-title span {
+  font-size: 12px !important;
+  font-weight: 700;
+  color: #087b83;
+}
+
+.subhead {
+  font-size: 11px !important;
+  font-weight: 800;
+  color: #526579;
+  letter-spacing: 0.4px;
+}
+
+.person {
+  font-size: 13px !important;
+  font-weight: 600;
+  color: #26384b;
+  padding: 10px;
+  border-radius: 7px;
+}
+
+.person.selected {
+  font-weight: 800;
+  color: #17683e;
+}
+
+.person b {
+  font-size: 16px;
+}
+
+.tags span {
+  font-size: 12px !important;
+  font-weight: 700;
+  color: #51418b;
+  padding: 7px 9px;
+}
+
+.tags button {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.shiftbox .empty {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.shiftbox > div > p {
+  font-size: 12px !important;
+  font-weight: 600;
+}
