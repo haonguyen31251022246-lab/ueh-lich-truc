@@ -815,3 +815,53 @@ main.busy-mode .official-calendar .panel-title p { font-weight: 600; color: #c52
   font-size: 12px !important;
   font-weight: 600;
 }
+/* ===== CÀNH ĐÀO VÀ CÀNH MAI ẢNH THẬT ===== */
+
+main {
+  position: relative;
+  isolation: isolate;
+}
+
+.tet-real-decoration {
+  position: fixed;
+  top: 105px;
+  left: 235px;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tet-real-decoration img {
+  position: absolute;
+  top: 0;
+  width: 115px;
+  height: auto;
+  object-fit: contain;
+  opacity: 0.92;
+}
+
+.tet-real-peach {
+  left: 0;
+}
+
+.tet-real-apricot {
+  right: 0;
+}
+
+/* Nội dung và nút bấm nằm trên hình hoa */
+main > :not(.tet-real-decoration) {
+  position: relative;
+  z-index: 1;
+}
+
+@media (max-width: 760px) {
+  .tet-real-decoration {
+    left: 58px;
+  }
+
+  .tet-real-decoration img {
+    width: 65px;
+  }
+}

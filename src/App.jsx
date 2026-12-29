@@ -1789,7 +1789,12 @@ if (!session || !profile) {
   </div>
 </section>
       </aside>
+      {/* Trang trí Tết: cành đào và cành mai */}
       <main className={busyMode && role === 'student' ? 'busy-mode' : ''}>
+        <div className="tet-real-decoration" aria-hidden="true">
+  <img src="/tet-dao.gif" alt="" className="tet-real-peach" />
+  <img src="/tet-mai.gif" alt="" className="tet-real-apricot" />
+</div>
         <header>
           <div>
             <small>HỆ THỐNG QUẢN LÝ LỊCH TRỰC</small>
