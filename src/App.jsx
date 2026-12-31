@@ -95,7 +95,10 @@ const [confirmPassword, setConfirmPassword] = useState('');
 const [passwordLoading, setPasswordLoading] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [student, setStudent] = useState(STUDENTS[0]);
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+});
   const [swapDate, setSwapDate] = useState(
   new Date().toLocaleDateString('en-CA')
 );
