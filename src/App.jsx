@@ -2099,37 +2099,62 @@ if (!session || !profile) {
                 const isWeekend =
                   date.getDay() === 0 || date.getDay() === 6;
                 return !isWeekend || sh === 'Tối';
-              })
-              .map((sh) => {
-                const on = avail(data, d, sh).includes(student);
-                const as = assigned(data, d, sh).includes(student);
-                const busy = (data.busy?.[d]?.[sh] || []).includes(student);
+              })             
+.map((sh) => {
+  const on = avail(data, d, sh).includes(student);
+  const as = assigned(data, d, sh).includes(student);
+  const busy = (data.busy?.[d]?.[sh] || []).includes(student);
 
-                return (
-                  <button
-                    type="button"
-                    key={sh}
-                    disabled={isPublished && !busyMode}
-                    onClick={() =>
-                      busyMode
-                        ? toggleBusy(d, sh)
-                        : toggleAvail(d, sh)
-                    }
-                    className={`shift ${busy ? 'busy' : ''} ${on ? 'on' : ''} ${as ? 'as' : ''}`}
-                  >
-                    {sh}{busy ? ' · Bận' : ''}
-                    {busy
-                      ? <span>!</span>
-                      : on
-                        ? <CheckCircle2 />
-                        : <span className="circle" />}
-                  </button>
-                );
-              })}
+  const closedShift =
+    (data.closedShifts?.[d] || []).includes(sh);
+
+  return (
+    closedShift ? (
+      <div
+        key={sh}
+        style={{
+          padding: '9px 6px',
+          margin: '4px 0',
+          borderRadius: 8,
+          background: 'rgba(220, 38, 38, 0.12)',
+          color: '#dc2626',
+          border: '1px solid rgba(220, 38, 38, 0.3)',
+          fontWeight: 800,
+          fontSize: 11,
+          textAlign: 'center'
+        }}
+      >
+        {sh}
+        <div style={{ fontSize: 10, marginTop: 3 }}>
+          ĐÃ NGHỈ
+        </div>
+      </div>
+    ) : (
+      <button
+        type="button"
+        key={sh}
+        disabled={isPublished && !busyMode}
+        onClick={() =>
+          busyMode
+            ? toggleBusy(d, sh)
+            : toggleAvail(d, sh)
+        }
+        className={`shift ${busy ? 'busy' : ''} ${on ? 'on' : ''} ${as ? 'as' : ''}`}
+      >
+        {sh}{busy ? ' · Bận' : ''}
+        {busy
+          ? <span>!</span>
+          : on
+            ? <CheckCircle2 />
+            : <span className="circle" />}
+      </button>
+    )
+  );
+})}
           </>
         )}
       </div>
-    );
+          );
   })}
 </div>
                   {!busyMode && (
