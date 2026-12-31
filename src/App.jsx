@@ -2321,6 +2321,10 @@ if (!session || !profile) {
   data={data}
   setData={setData}
 />
+<ExtraActivities
+  data={data}
+  setData={setData}
+/>
 <section className="panel">
   <div className="panel-title">
     <div>
