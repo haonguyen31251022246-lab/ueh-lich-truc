@@ -32,15 +32,16 @@ const initial = {
   assignments: {},
   publishedMonths: {},
   closedDays: [],
+  closedShifts: {},
   attendance: {},
   busy: {},
   notificationEmails: [],
   extraActivities: [],
   target: 2
 };
+
 const key = (y, m, d) =>
   `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-
 const monthDays = (month) => {
   const [y, m] = month.split('-').map(Number);
   return Array.from(
@@ -604,12 +605,82 @@ const toggleClosedDay = async (day) => {
     );
   }
 };
+// Giáo viên đóng hoặc mở lại một ca trực riêng.
+const toggleClosedShift = async (day, shift) => {
+  const closed = latestDataRef.current.closedShifts?.[day] || [];
+  const isClosed = closed.includes(shift);
+
+  // Nếu đang mở ca, xóa đăng ký rảnh của ca đó trên Supabase.
+  if (!isClosed) {
+    const { error } = await supabase
+      .from('availability_entries')
+      .delete()
+      .eq('day', day)
+      .eq('shift', shift);
+
+    if (error) {
+      console.error('Lỗi đóng ca:', error);
+      setNotice('Không thể đóng ca. Vui lòng thử lại.');
+      return;
+    }
+  }
+
+  setData((p) => {
+    const n = structuredClone(p);
+
+    n.closedShifts ??= {};
+    n.closedShifts[day] ??= [];
+
+    if (isClosed) {
+      // Mở lại ca.
+      n.closedShifts[day] =
+        n.closedShifts[day].filter(s => s !== shift);
+    } else {
+      // Đóng ca và xóa dữ liệu riêng của ca đó.
+      n.closedShifts[day] = [
+        ...n.closedShifts[day],
+        shift
+      ];
+
+      if (n.availability?.[day]) {
+        delete n.availability[day][shift];
+      }
+
+      if (n.assignments?.[day]) {
+        delete n.assignments[day][shift];
+      }
+
+      if (n.busy?.[day]) {
+        delete n.busy[day][shift];
+      }
+
+      if (n.attendance?.[day]) {
+        delete n.attendance[day][shift];
+      }
+    }
+
+    n.publishedMonths ??= {};
+    delete n.publishedMonths[day.slice(0, 7)];
+
+    return n;
+  });
+
+  setNotice(
+    isClosed
+      ? `Đã mở lại ca ${shift} ngày ${fmt(day)}.`
+      : `Đã cho nghỉ ca ${shift} ngày ${fmt(day)} và xóa phân công của ca này.`
+  );
+};
   // Thành viên đăng ký thời gian rảnh.
   const toggleAvail = async (day, shift) => {
       if ((data.closedDays || []).includes(day)) {
     setNotice('Ngày này đã được giáo viên đánh dấu nghỉ.');
     return;
   }
+  if ((data.closedShifts?.[day] || []).includes(shift)) {
+  setNotice(`Ca ${shift} đã được giáo viên cho nghỉ.`);
+  return;
+}
     if (data.publishedMonths?.[day.slice(0, 7)]) {
       setNotice('Tháng này đã công bố lịch và khóa đăng ký.');
       return;
@@ -652,6 +723,10 @@ const toggleClosedDay = async (day) => {
     setNotice('Ngày này là ngày nghỉ, không thể báo bận.');
     return;
   }
+  if ((data.closedShifts?.[day] || []).includes(shift)) {
+  setNotice(`Ca ${shift} đã nghỉ, không thể báo bận.`);
+  return;
+}
     const current = data.busy?.[day]?.[shift] || [];
     const isBusy = current.includes(student);
     const action = isBusy ? 'cancel' : 'busy';
@@ -718,7 +793,14 @@ const toggleAssign = (day, shift, name) => {
   const latest = latestDataRef.current;
   const current = assigned(latest, day, shift);
   const isRemoving = current.includes(name);
-
+  // Không cho phân công vào ca đã được cho nghỉ.
+if (
+  (latest.closedShifts?.[day] || []).includes(shift) &&
+  !isRemoving
+) {
+  setNotice(`Ca ${shift} ngày ${fmt(day)} đã được cho nghỉ.`);
+  return;
+}
   // Cuối tuần chỉ được phân công ca Tối.
   if (isWeekend(day) && shift !== 'Tối' && !isRemoving) {
     setNotice('Thứ Bảy và Chủ Nhật chỉ có ca Tối.');
@@ -804,7 +886,13 @@ const suggest = () => {
     ? ['Tối']
     : SHIFTS;
   shiftsForDay.forEach(shift => {
-      const busyMembers = new Set(
+
+  // Bỏ qua ca đã được giáo viên cho nghỉ.
+  if ((data.closedShifts?.[day] || []).includes(shift)) {
+    return;
+  }
+
+  const busyMembers = new Set(
         n.busy?.[day]?.[shift] || []
       );
 
@@ -2199,6 +2287,7 @@ if (!session || !profile) {
   data={data}
   toggleAssign={toggleAssign}
   toggleClosedDay={toggleClosedDay}
+  toggleClosedShift={toggleClosedShift}
 />
 
 <StudentStats days={days} data={data} />
@@ -2830,7 +2919,13 @@ function Stat({ icon, title, value }) {
   );
 }
 
-function AdminDays({ days, data, toggleAssign, toggleClosedDay }) {
+function AdminDays({
+  days,
+  data,
+  toggleAssign,
+  toggleClosedDay,
+  toggleClosedShift
+}) {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(
     now.getMonth() + 1
@@ -3120,12 +3215,34 @@ const [selectedClosedDays, setSelectedClosedDays] = useState([]);
           return (
             <div className="shiftbox" key={sh}>
               <div className="shiftbox-title">
-                <b>Ca {sh}</b>
-                <span>
-                  {picked.length}/2 được phân công
-                </span>
-              </div>
+  <b>Ca {sh}</b>
 
+  <span>
+    {picked.length}/2 được phân công
+  </span>
+
+  <button
+    type="button"
+    onClick={() => toggleClosedShift(day, sh)}
+    style={{
+      padding: '6px 10px',
+      borderRadius: 8,
+      border: 'none',
+      background: (data.closedShifts?.[day] || []).includes(sh)
+        ? '#dcfce7'
+        : '#fee2e2',
+      color: (data.closedShifts?.[day] || []).includes(sh)
+        ? '#166534'
+        : '#b91c1c',
+      fontWeight: 700,
+      cursor: 'pointer'
+    }}
+  >
+    {(data.closedShifts?.[day] || []).includes(sh)
+      ? '↩ Mở ca'
+      : '✕ Cho nghỉ ca'}
+  </button>
+</div>
               <small className="subhead">
                 THÀNH VIÊN ĐĂNG KÝ RẢNH
               </small>
